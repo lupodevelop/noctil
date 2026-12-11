@@ -13,7 +13,13 @@
   ],
   "type": "module",
   "license": "MIT OR Apache-2.0",
-  "private": true,
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lupodevelop/noctil.git",
+    "directory": "packages/three"
+  },
+  "homepage": "https://github.com/lupodevelop/noctil#readme",
+  "bugs": "https://github.com/lupodevelop/noctil/issues",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
@@ -55,5 +61,9 @@
   },
   "peerDependencies": {
     "three": ">=0.187.0 <0.188.0"
+  },
+  "publishConfig": {
+    "access": "public",
+    "tag": "alpha"
   }
 }
