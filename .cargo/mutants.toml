@@ -1,0 +1,10 @@
+# At exactly 45° both spot-cone sphere formulas give the same sphere, so
+# switching `>` for `>=` there changes nothing that a test could observe.
+#
+# In ShadowAtlas::allocate_evicting the check on the space that cannot be
+# freed only skips the block scan when it would find nothing. With `+` the
+# scan runs and finds nothing.
+exclude_re = [
+    "replace > with >= in bounding_sphere",
+    "replace - with \\+ in ShadowAtlas::allocate_evicting",
+]

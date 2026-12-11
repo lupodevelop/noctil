@@ -1,0 +1,22 @@
+{
+  "name": "@noctil/playground",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host",
+    "build": "vite build",
+    "typecheck": "tsc --noEmit",
+    "assets": "node scripts/fetch-assets.mjs"
+  },
+  "devDependencies": {
+    "@types/three": "^0.187.0",
+    "@vitejs/plugin-basic-ssl": "^2.3.0",
+    "@webgpu/types": "^0.1.74",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2"
+  },
+  "dependencies": {
+    "@noctil/three": "workspace:*",
+    "three": "^0.187.0"
+  }
+}

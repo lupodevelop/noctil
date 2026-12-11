@@ -1,0 +1,18 @@
+{
+  "name": "noctil-monorepo",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.28.0",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "pnpm --filter @noctil/playground dev",
+    "build:wasm": "./scripts/build-wasm.sh",
+    "build": "pnpm -r build",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test",
+    "mutate": "pnpm -r mutate",
+    "test:gpu": "pnpm -r --if-present test:gpu"
+  }
+}

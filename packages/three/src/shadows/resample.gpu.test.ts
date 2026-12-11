@@ -1,0 +1,47 @@
+import { describe, expect, it } from 'vitest';
+import { DataTexture, DataUtils, HalfFloatType, RedFormat } from 'three/webgpu';
+import { makeRenderer } from '../test/render.js';
+import { AtlasTextures, faceSide } from './AtlasTextures.js';
+
+const SIZE = 256;
+
+/** The atlas, filled with `value` of each texel's column and row, after resampling `from` into `to`. */
+async function resampled(value: (x: number, y: number) => number, from: { x: number; y: number; size: number }, to: { x: number; y: number; size: number }) {
+  const renderer = await makeRenderer();
+  const textures = new AtlasTextures(SIZE);
+  const data = new Uint16Array(SIZE * SIZE);
+  for (let y = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++) data[y * SIZE + x] = DataUtils.toHalfFloat(value(x, y));
+  const pattern = new DataTexture(data, SIZE, SIZE, RedFormat, HalfFloatType);
+  pattern.needsUpdate = true;
+  renderer.copyTextureToTexture(pattern, textures.atlas.texture);
+  textures.resample(renderer, [{ from: { id: 1, fresh: false, ...from }, to: { id: 1, fresh: true, ...to } }]);
+  const pixels = (await renderer.readRenderTargetPixelsAsync(textures.atlas, 0, 0, SIZE, SIZE)) as Uint16Array | Float32Array;
+  const step = pixels.length / (SIZE * SIZE);
+  return (x: number, y: number) => {
+    const v = pixels[(y * SIZE + x) * step]!;
+    return pixels instanceof Uint16Array ? DataUtils.fromHalfFloat(v) : v;
+  };
+}
+
+describe('atlas resampling', () => {
+  it('scales each face of the old slot into the same face of the new one', async () => {
+    const from = { x: 0, y: 0, size: 128 };
+    const to = { x: 128, y: 128, size: 64 };
+    const columns = await resampled((x) => x, from, to);
+    const rows = await resampled((_, y) => y, from, to);
+    const oldSide = faceSide({ id: 0, fresh: false, ...from });
+    const newSide = faceSide({ id: 0, fresh: false, ...to });
+    for (let face = 0; face < 6; face++) {
+      for (const [u, v] of [[0.25, 0.25], [0.75, 0.25], [0.5, 0.75]] as const) {
+        const [i, j] = [Math.floor(u * newSide), Math.floor(v * newSide)];
+        const nx = to.x + (face % 3) * newSide + i;
+        const ny = to.y + Math.floor(face / 3) * newSide + j;
+        // Where that texel's centre falls in the old face.
+        const ox = (face % 3) * oldSide + ((i + 0.5) / newSide) * oldSide;
+        const oy = Math.floor(face / 3) * oldSide + ((j + 0.5) / newSide) * oldSide;
+        expect(Math.abs(columns(nx, ny) - (ox - 0.5))).toBeLessThanOrEqual(1);
+        expect(Math.abs(rows(nx, ny) - (oy - 0.5))).toBeLessThanOrEqual(1);
+      }
+    }
+  });
+});

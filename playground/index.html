@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>noctil playground</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <canvas id="view"></canvas>
+    <aside id="panel">
+      <header>
+        <strong>noctil</strong> playground
+        <button id="toggle" type="button" aria-expanded="true">Hide</button>
+      </header>
+      <p><a href="bistro.html">Bistro</a> · <a href="city.html">City</a></p>
+      <div id="panel-body">
+        <form id="controls">
+          <label>Lighting
+            <select name="mode">
+              <option value="standard">Three.js standard</option>
+              <option value="dynamic">DynamicLighting</option>
+              <option value="clustered">ClusteredLighting</option>
+              <option value="noctil">noctil</option>
+              <option value="noctil-ref">noctil (reference)</option>
+            </select>
+          </label>
+          <label>Point lights
+            <select name="lights">
+              <option>8</option><option>32</option><option>128</option>
+              <option>512</option><option>1024</option><option>4096</option>
+            </select>
+          </label>
+          <label>Lights per cluster
+            <select name="cluster">
+              <option>32</option><option>64</option><option>128</option><option>256</option>
+            </select>
+          </label>
+          <label>Max pixel ratio
+            <select name="dpr">
+              <option>1</option><option>1.5</option><option>2</option><option>3</option>
+            </select>
+          </label>
+        </form>
+        <p id="warning" hidden></p>
+        <h2>Frame</h2>
+        <dl id="frame"></dl>
+        <h2>Device</h2>
+        <dl id="device"></dl>
+        <button id="copy" type="button">Copy report</button>
+      </div>
+    </aside>
+    <script type="module" src="/src/main.ts"></script>
+    <script type="module" src="/src/inspect.ts"></script>
+  </body>
+</html>

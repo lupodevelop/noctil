@@ -1,0 +1,9 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 13165d889c768c584482cc0e0fbc1ca5a310248e0e44321dc8a5182e65691db0 # shrinks to frame = [ShadowRequest { id: 0, size: 1025, priority: 0.0 }, ShadowRequest { id: 1, size: 1, priority: 9.716772 }]
+cc 4f7e16ba99eaad01c69309a227f48a8d9549c995f59ffc43151970ce6fe26d9e # shrinks to frames = [[ShadowRequest { id: 4, size: 513, priority: 5.9053907 }, ShadowRequest { id: 5, size: 257, priority: 0.0 }, ShadowRequest { id: 10, size: 257, priority: 0.0 }, ShadowRequest { id: 9, size: 1, priority: 9.121087 }, ShadowRequest { id: 6, size: 257, priority: 0.0 }, ShadowRequest { id: 0, size: 1, priority: 0.0 }], [ShadowRequest { id: 9, size: 513, priority: 8.468897 }, ShadowRequest { id: 2, size: 513, priority: 0.0 }, ShadowRequest { id: 7, size: 513, priority: 8.815833 }, ShadowRequest { id: 3, size: 257, priority: 9.396066 }, ShadowRequest { id: 0, size: 513, priority: 8.84071 }]]
+cc 283d829097481d88e3656ee73867fe569e53ec893d893ee1cd876744a2f16c68 # shrinks to frames = [[ShadowRequest { id: 22, size: 129, priority: 0.0 }], [ShadowRequest { id: 22, size: 257, priority: 8.900088 }, ShadowRequest { id: 0, size: 257, priority: 0.0 }]]

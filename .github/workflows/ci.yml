@@ -1,0 +1,107 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['docs/**', '**.md', '.github/*.png', '.github/*.webp']
+  pull_request:
+    branches: [main]
+    paths-ignore: ['docs/**', '**.md', '.github/*.png', '.github/*.webp']
+  # By hand, with the mutation tests and the job on three's dev branch.
+  workflow_dispatch:
+  # Monthly, so the job on three's dev branch sees its changes between releases.
+  schedule:
+    - cron: '0 6 1 * *'
+
+# A newer push to the same branch cancels the run still going.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rust:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      # rustup on the runner installs the toolchain named in rust-toolchain.toml.
+      - run: rustup show active-toolchain
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo test --workspace --locked
+      - if: github.event_name == 'workflow_dispatch'
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-mutants
+      # Exit 3 means only timeouts: a mutant that makes the tests run past
+      # the limit is caught too. Exit 2, a missed mutant, still fails.
+      - if: github.event_name == 'workflow_dispatch'
+        run: cargo mutants -p noctil-core --no-shuffle || [ $? -eq 3 ]
+
+  web:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup show active-toolchain
+      - uses: Swatinem/rust-cache@v2
+      - id: wasm-bindgen
+        run: |
+          version=$(cargo metadata --format-version 1 --locked \
+            | jq -r '.packages[] | select(.name == "wasm-bindgen") | .version')
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-bindgen@${{ steps.wasm-bindgen.outputs.version }}
+      - run: ./scripts/build-wasm.sh
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm test
+      # No GPU on the runner: WebGPU runs on SwiftShader in the preinstalled Chrome.
+      - run: pnpm test:gpu
+        env:
+          NOCTIL_SOFTWARE_GPU: '1'
+      - run: pnpm build
+      - run: node scripts/smoke-package.mjs
+        env:
+          NOCTIL_SOFTWARE_GPU: '1'
+      - if: github.event_name == 'workflow_dispatch'
+        run: pnpm mutate
+
+  # The next three.js release, from its dev branch (it ships built files).
+  # It warns early of breaking changes and does not block merges.
+  three-dev:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup show active-toolchain
+      - uses: Swatinem/rust-cache@v2
+      - id: wasm-bindgen
+        run: |
+          version=$(cargo metadata --format-version 1 --locked \
+            | jq -r '.packages[] | select(.name == "wasm-bindgen") | .version')
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-bindgen@${{ steps.wasm-bindgen.outputs.version }}
+      - run: ./scripts/build-wasm.sh
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @noctil/three --filter @noctil/playground add three@github:mrdoob/three.js#dev
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm test:gpu
+        env:
+          NOCTIL_SOFTWARE_GPU: '1'

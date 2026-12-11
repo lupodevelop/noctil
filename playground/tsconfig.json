@@ -1,0 +1,17 @@
+{
+  "compilerOptions": {
+    "target": "es2023",
+    "lib": ["es2023", "dom", "dom.iterable"],
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "verbatimModuleSyntax": true,
+    "isolatedModules": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "types": ["@webgpu/types", "vite/client"],
+    "paths": { "@noctil/three": ["../packages/three/src/index.ts"], "@noctil/three/extras": ["../packages/three/src/extras.ts"] }
+  },
+  "include": ["src"]
+}

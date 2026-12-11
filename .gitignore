@@ -1,0 +1,14 @@
+/notes/
+node_modules/
+dist/
+coverage/
+reports/
+.stryker-tmp/
+/target/
+/packages/three/wasm/
+/playground/public/assets/
+/mutants.out/
+/mutants.out.old/
+.vitest/
+/playground/inspect/
+.DS_Store

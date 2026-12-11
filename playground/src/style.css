@@ -1,0 +1,44 @@
+:root {
+  color-scheme: dark;
+  font: 13px/1.4 system-ui, sans-serif;
+}
+html, body { margin: 0; height: 100%; overflow: hidden; background: #05060a; color: #e6e6eb; }
+#view { display: block; width: 100vw; height: 100vh; touch-action: none; }
+#panel {
+  position: fixed; top: max(8px, env(safe-area-inset-top)); left: max(8px, env(safe-area-inset-left));
+  width: min(320px, calc(100vw - 16px)); max-height: calc(100vh - 16px); overflow: auto;
+  background: rgb(10 12 20 / 0.85); border: 1px solid #2a2e3d; border-radius: 8px; padding: 10px 12px;
+  backdrop-filter: blur(6px);
+}
+#panel header { display: flex; align-items: center; gap: 6px; }
+#panel header button { margin-left: auto; }
+h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: #8a90a6; margin: 12px 0 4px; }
+label { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 6px 0; }
+select, button { font: inherit; color: inherit; background: #1b1f2c; border: 1px solid #343a4f; border-radius: 4px; padding: 4px 6px; min-height: 32px; }
+dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; margin: 0; }
+dt { color: #8a90a6; }
+dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+#warning { color: #ffb454; margin: 8px 0 0; }
+#copy { width: 100%; margin-top: 10px; }
+#hud {
+  position: fixed; top: max(14px, env(safe-area-inset-top)); right: max(20px, env(safe-area-inset-right));
+  pointer-events: none; text-align: right; white-space: pre;
+  font: 600 12px/1.6 ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: .03em;
+  color: #f2f2f2; text-shadow: 0 0 2px #000, 0 0 4px #000, 0 1px 8px rgb(0 0 0 / .9);
+  font-variant-numeric: tabular-nums;
+}
+#hud span { color: rgb(255 255 255 / .5); }
+
+#sound {
+  position: fixed;
+  left: 50%;
+  bottom: 2rem;
+  transform: translateX(-50%);
+  padding: .6rem 1.2rem;
+  font: 600 14px/1 system-ui, sans-serif;
+  color: #fff;
+  background: rgb(255 255 255 / .12);
+  border: 1px solid rgb(255 255 255 / .3);
+  border-radius: 999px;
+  cursor: pointer;
+}

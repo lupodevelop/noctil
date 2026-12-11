@@ -1,0 +1,61 @@
+# Shadows
+
+Point and spot lights with `castShadow` get cached cube shadows. A light
+needs a range (`distance` above 0) to be shadowed by noctil. Without one,
+Three.js shadows it.
+
+Still casters render once, and moving ones are drawn over the cache. Each
+light's slot in the atlas follows its size on screen. When a slot changes
+size, the old shadow is scaled into the new one while the scheduler
+refreshes its faces.
+
+## What a frame renders
+
+`facesPerFrame` limits queued cube-face renders for new, moved or resized
+lights. Urgent work can exceed it to refresh visible cached shadows or
+keep all faces of a moving light consistent:
+
+- A still caster that appears, goes or starts moving: every light in view
+  whose cached faces it crosses renders those faces in the same frame. A
+  caster near several lights costs faces for each of them.
+- A light that was ready and gets a new slot renders all its faces at once.
+- A light that moved renders all its faces from one place: when they are
+  more than the budget left, one such light a frame renders them anyway.
+- `userData.shadowUpdate = 'always'` renders the light's faces every frame.
+- A resized slot is copied into the new one: one copy pass per face, six
+  per light, apart from the renders.
+
+Moving casters are drawn over the cache within `movingFacesPerFrame`.
+
+## Per light
+
+```ts
+lamp.userData.shadowNear = 0.6; // ignore the lamp's own fixture
+lamp.userData.sourceRadius = 0.2; // soft shadows from a 20 cm emitter
+lantern.userData.shadowDrift = 0.1; // a swaying light keeps its cached shadow within 10 cm
+```
+
+`LightShadowSettings` types these fields.
+
+A simpler stand-in for a heavy caster goes on `SHADOW_LAYER`, which only the
+shadows draw: `standIn.layers.set(SHADOW_LAYER)` with `castShadow`, and
+`castShadow` off on the mesh it stands in for.
+
+## Options
+
+```ts
+NoctilLighting.create({ shadows: { facesPerFrame: 12, temporal: true } });
+```
+
+`ShadowOptions` types them. Each one left out comes from the quality level.
+
+- `shadows: false` leaves shadowed lights to Three.js.
+- `temporal: true` turns the soft shadows' sample pattern each frame, for a
+  temporal upscaler to smooth.
+
+## Limits
+
+- Rect area lights cast no shadow.
+- The shadows follow one scene: when a renderer draws several each frame,
+  give shadow-casting lights to one of them only.
+- On the WebGL 2 backend lights that cast a shadow stay with Three.js.

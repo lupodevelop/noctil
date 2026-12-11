@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>noctil city</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <canvas id="view"></canvas>
+    <aside id="panel">
+      <header>
+        <strong>noctil</strong> city
+        <button id="toggle" type="button" aria-expanded="true">Hide</button>
+      </header>
+      <div id="panel-body">
+        <form id="controls">
+          <label>Lighting
+            <select name="mode">
+              <option value="noctil">noctil</option>
+              <option value="clustered">ClusteredLighting</option>
+            </select>
+          </label>
+          <label>Max pixel ratio
+            <select name="dpr"><option>1</option><option>1.5</option><option>2</option></select>
+          </label>
+          <label>Bloom
+            <select name="bloom"><option value="1">on</option><option value="0">off</option></select>
+          </label>
+        </form>
+        <h2>Frame</h2>
+        <dl id="stats"></dl>
+        <p><a href="./">Light stress test</a></p>
+      </div>
+    </aside>
+    <script type="module" src="/src/city.ts"></script>
+    <script type="module" src="/src/inspect.ts"></script>
+  </body>
+</html>

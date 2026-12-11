@@ -1,0 +1,59 @@
+{
+  "name": "@noctil/three",
+  "version": "0.1.0-alpha.1",
+  "description": "Lighting for Three.js on WebGPU",
+  "keywords": [
+    "three",
+    "threejs",
+    "webgpu",
+    "lighting",
+    "shadows",
+    "clustered-lighting",
+    "tiled-lighting"
+  ],
+  "type": "module",
+  "license": "MIT OR Apache-2.0",
+  "private": true,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./extras": {
+      "types": "./dist/extras.d.ts",
+      "default": "./dist/extras.js"
+    }
+  },
+  "files": [
+    "dist",
+    "wasm",
+    "README.md",
+    "LICENSE-MIT",
+    "LICENSE-APACHE"
+  ],
+  "scripts": {
+    "prepack": "../../scripts/build-wasm.sh && tsc -p tsconfig.build.json",
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "mutate": "stryker run",
+    "bench": "vitest run --config vitest.bench.config.ts",
+    "test:gpu": "vitest run --config vitest.gpu.config.ts"
+  },
+  "devDependencies": {
+    "@stryker-mutator/core": "^10.1.1",
+    "@stryker-mutator/vitest-runner": "^10.1.1",
+    "@types/node": "^26.6.11",
+    "@types/three": "^0.187.0",
+    "@vitest/browser-playwright": "5.1.2",
+    "@webgpu/types": "^0.1.74",
+    "playwright": "1.65.2",
+    "three": "^0.187.0",
+    "tinybench": "^6.2.5",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  },
+  "peerDependencies": {
+    "three": ">=0.187.0 <0.188.0"
+  }
+}

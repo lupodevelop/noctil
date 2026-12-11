@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>noctil neon</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <canvas id="view"></canvas>
+    <div id="hud" aria-hidden="true"></div>
+    <aside id="panel">
+      <header>
+        <strong>noctil</strong> neon
+        <button id="toggle" type="button" aria-expanded="true">Hide</button>
+      </header>
+      <div id="panel-body">
+        <p>The SKEG logo as a neon sign on a brick wall. Each light along the glass casts its own shadow.</p>
+        <p>Drag to look around. <a href="?record=1">Record a loop</a></p>
+        <p><a href="./">Light stress test</a> · <a href="bistro.html">Bistro</a></p>
+      </div>
+    </aside>
+    <script type="module" src="/src/neon.ts"></script>
+    <script type="module" src="/src/inspect.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,11 @@
+[package]
+name = "noctil-core"
+version = "0.0.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+description = "CPU side of noctil: light bounds, depth sorting and z-binning"
+
+[dev-dependencies]
+proptest = "1"

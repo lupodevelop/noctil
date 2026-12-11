@@ -1,0 +1,11 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 94ce2b0b6fd9222dd65182f15904d0798d5fcdb4f33558f5870a6f39c4feb429 # shrinks to ls = [], eye = [0.0, 0.0, 0.0], yaw = 0.0
+cc c9c00ee1176c40269d28092c22ad98232c32b2440ab0434bc310866c0ed0b381 # shrinks to ls = [], eye = [0.0, 0.0, 0.0], yaw = 0.0, dir = [0.0, 0.0, -1.0], t = 0.0
+cc 39b4f753f07b2f4a82cdeb4896ba9df715f13174889c27ba246133baa442a59c # shrinks to pos = [0.0, 0.0, 0.0], axis = [0.0, 0.0, 1.0], angle = 0.05, distance = 0.5, t = 0.0, theta_frac = 0.0, phi = 0.0
+cc 537466fe1438134e454d41a3a11087b7b580b7ba1fc5207e1dd8f1beb5a490a4 # shrinks to ls = [], eye = [0.0, 0.0, 0.0], yaw = 0.0, bins = 1
+cc 2b75920a137c3194e99a5991872f1600ef77fc9db4b2faf22da0be4c14e04e4f # shrinks to ls = [], eye = [0.0, 0.0, 0.0], yaw = 0.0, bins = 1, t = 0.0
