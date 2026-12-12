@@ -373,7 +373,9 @@ export class VolumetricFogNode extends Node {
             const c: TslNode = view.lights.element(base.add(2));
             const toLight: TslNode = a.xyz.sub(point).toVar();
             const distance: TslNode = length(toLight).toVar();
-            const direction = toLight.div(max(distance, 1e-6));
+            // r186 otherwise declares this shared expression inside the
+            // rect branch, leaving the phase function with a zero direction.
+            const direction = toLight.div(max(distance, 1e-6)).toVar();
             const t: TslNode = view.lights.element(base.add(3));
             const rect = b.w.lessThan(0);
             // Tubes and rects reach their range from their farthest point.
@@ -387,7 +389,9 @@ export class VolumetricFogNode extends Node {
               const patch = area.mul(max(dot(direction, c.xyz), 0)).div(max(distance.mul(distance), 1e-4));
               const spot: TslNode = rect.select(float(1), smoothstep(0, 1, dot(direction, c.xyz).sub(c.w))).toVar();
               // An IES spot light sends what its profile does, every way.
-              If(rect.not().and(t.w.greaterThan(0)), () => spot.assign(profileAt(view.profiles, direction, c.xyz, t.xyz, t.w.sub(1))));
+              If(rect.not().and(t.w.greaterThan(0)), () => {
+                spot.assign(profileAt(view.profiles, direction, c.xyz, t.xyz, t.w.sub(1)));
+              });
               const falloff = rect.select(patch, getDistanceAttenuation({ lightDistance: distance, cutoffDistance: a.w, decayExponent: b.w }));
               const reaching = shadow ? shadow(index, world) : float(1);
               light.addAssign(b.rgb.mul(spot).mul(falloff).mul(reaching).mul(phase(dot(direction, toEye))));
