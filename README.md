@@ -113,6 +113,13 @@ browser and Three.js revision. With `&inspect` the dev server also saves
 the report to `playground/inspect/<timestamp>-benchmark.jsonl`. Check for a
 finished run and compare only successful rows on the same device.
 
+Use `/benchmark.html?cutoff&run&inspect` to compare 160 lights of range 7
+with cutoff off and at 0.05, 0.1 and 0.2. Each backend gets its own uncut
+reference first, even with `&reverse`. RGB Δ is the sum of absolute sRGB
+channel differences divided by the reference channel sum, in percent.
+It compares the last animation frame at the same simulation step, outside
+the timed work. A single frame cannot reveal flicker or temporal artifacts.
+
 ### Mobile stability checks
 
 Open `/bistro.html?mobile=1&inspect=900&inspectFrames=30000` on the phone

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { trials, settings, summarize } from './src/benchmark-data.ts';
+import { cutoffTrials, imageError, trials, settings, summarize } from './src/benchmark-data.ts';
 
 test('matches the light workloads across backends and caps standard lighting', () => {
   const plan = trials();
@@ -21,4 +21,22 @@ test('uses elapsed time, nearest-rank p95 and median batch cost', () => {
   assert.throws(() => summarize(intervals.slice(1), batches));
   assert.throws(() => summarize(intervals, batches.slice(1)));
   assert.throws(() => summarize(intervals, [0, 2, 3, 4, 5]));
+});
+
+test('cutoff comparisons always start with a reference per backend', () => {
+  for (const reverse of [false, true]) {
+    const plan = cutoffTrials(reverse);
+    for (const backend of ['WebGL2', 'WebGPU']) {
+      const cases = plan.filter(t => t.backend === backend);
+      assert.deepEqual(cases.map(t => t.cutoff), reverse ? [0, 0.2, 0.1, 0.05] : [0, 0.05, 0.1, 0.2]);
+      assert.ok(cases.every(t => t.lights === 160 && t.range === 7));
+    }
+  }
+});
+
+test('RGB error counts lost and added light, excluding alpha', () => {
+  const ref = new Uint8ClampedArray([100, 50, 50, 255]);
+  assert.equal(imageError(ref, new Uint8ClampedArray([90, 60, 50, 0])), 10);
+  assert.throws(() => imageError(new Uint8ClampedArray(4), ref));
+  assert.throws(() => imageError(ref, new Uint8ClampedArray(8)));
 });

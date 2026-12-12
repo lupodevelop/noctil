@@ -6,6 +6,7 @@ export interface Trial {
   backend: Backend;
   lights: number;
   range: number;
+  cutoff?: number;
 }
 
 export function trials(): Trial[] {
@@ -27,4 +28,32 @@ export function summarize(intervals: number[], batches: number[]) {
     p95Ms: sorted[Math.ceil(sorted.length * 0.95) - 1]!,
     batchMs: [...batches].sort((a, b) => a - b)[Math.floor(batches.length / 2)]!,
   };
+}
+
+/** Always capture each backend's reference before the other cutoffs. */
+export function cutoffTrials(reverse: boolean): Trial[] {
+  const values = [0.05, 0.1, 0.2];
+  const backends: Backend[] = ['WebGL2', 'WebGPU'];
+  if (reverse) {
+    values.reverse();
+    backends.reverse();
+  }
+  return [0, ...values].flatMap(cutoff => backends.map(backend => ({
+    mode: 'Noctil' as const, backend, lights: 160, range: 7, cutoff,
+  })));
+}
+
+/** Absolute RGB differences as a percentage of the reference sRGB channel sum. */
+export function imageError(reference: Uint8ClampedArray, image: Uint8ClampedArray): number {
+  if (reference.length !== image.length || image.length % 4) throw new Error('Mismatched images');
+  let error = 0;
+  let total = 0;
+  for (let i = 0; i < image.length; i += 4) {
+    for (let c = 0; c < 3; c++) {
+      total += reference[i + c]!;
+      error += Math.abs(reference[i + c]! - image[i + c]!);
+    }
+  }
+  if (!total) throw new Error('Empty reference frame');
+  return 100 * error / total;
 }

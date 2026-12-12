@@ -1,7 +1,7 @@
 import * as T from 'three/webgpu';
 import { NoctilLighting } from '@noctil/three';
 import { benchOf } from './bench.js';
-import { settings, summarize, trials, type Trial } from './benchmark-data.js';
+import { cutoffTrials, imageError, settings, type Backend, summarize, trials, type Trial } from './benchmark-data.js';
 import { mulberry32 } from './random.js';
 
 const { width, height, seed, warmup, intervals, batches, frames } = settings;
@@ -10,6 +10,14 @@ const status = document.querySelector<HTMLElement>('#status')!;
 const rows = document.querySelector('tbody')!;
 const start = document.querySelector<HTMLButtonElement>('#start')!;
 const params = new URLSearchParams(location.search);
+
+const compare = params.has('cutoff');
+if (compare) {
+  document.querySelector('#benchmark-title')!.textContent = 'Cutoff benchmark';
+  document.querySelector('#description')!.textContent = '160 lights · Range 7 · 780 × 1398 · No shadows';
+  document.querySelector('thead tr')!.innerHTML = '<th>Backend</th><th>Cutoff</th><th>RGB Δ %</th><th>FPS</th><th>p95 ms</th><th>Batch ms</th>';
+  status.textContent = 'Keep this tab visible during all 8 tests.';
+}
 
 function workload(renderer: T.WebGPURenderer, trial: Trial) {
   const scene = new T.Scene();
@@ -39,7 +47,7 @@ function workload(renderer: T.WebGPURenderer, trial: Trial) {
   };
 }
 
-async function measure(trial: Trial, signal: AbortSignal) {
+async function measure(trial: Trial, signal: AbortSignal, references: Map<Backend, Uint8ClampedArray>) {
   if (trial.backend === 'WebGPU' && !navigator.gpu) return null;
   const renderer = new T.WebGPURenderer({ forceWebGL: trial.backend === 'WebGL2', antialias: true });
   const canvas = renderer.domElement as HTMLCanvasElement;
@@ -51,7 +59,7 @@ async function measure(trial: Trial, signal: AbortSignal) {
   };
   try {
     if (trial.mode === 'Noctil') {
-      lighting = await NoctilLighting.create({ maxLights: 160, binning: 'cpu', shadows: false });
+      lighting = await NoctilLighting.create({ maxLights: 160, binning: 'cpu', shadows: false, cutoff: trial.cutoff ?? 0 });
       renderer.lighting = lighting;
     }
     await renderer.init();
@@ -65,6 +73,7 @@ async function measure(trial: Trial, signal: AbortSignal) {
     const draw = workload(renderer, trial);
     const times: number[] = [];
     let last = 0;
+    let capture: Uint8ClampedArray | undefined;
     await new Promise<void>((resolve, reject) => {
       const stop = () => reject(signal.reason);
       signal.addEventListener('abort', stop, { once: true });
@@ -80,13 +89,31 @@ async function measure(trial: Trial, signal: AbortSignal) {
           const now = performance.now();
           if (last) times.push(now - last);
           last = now;
-          if (times.length === warmup + intervals) finish();
+          if (times.length === warmup + intervals) {
+            // Read the same animation step before the canvas is presented.
+            // Neither the animation intervals nor timed batches include readback.
+            if (compare) {
+              const copy = document.createElement('canvas');
+              copy.width = width;
+              copy.height = height;
+              const ctx = copy.getContext('2d')!;
+              ctx.drawImage(canvas, 0, 0);
+              capture = ctx.getImageData(0, 0, width, height).data;
+            }
+            finish();
+          }
         } catch (error) {
           finish(error);
         }
       }).catch(finish);
     });
     await renderer.setAnimationLoop(null);
+    let rgbErrorPct: number | undefined;
+    if (capture) {
+      const reference = trial.cutoff === 0 ? capture : references.get(trial.backend);
+      if (!reference) throw new Error('Missing cutoff reference');
+      rgbErrorPct = imageError(reference, capture);
+    }
     const bench = benchOf(renderer, draw);
     if (!bench) throw new Error('GPU completion unavailable');
     const costs: number[] = [];
@@ -98,7 +125,9 @@ async function measure(trial: Trial, signal: AbortSignal) {
     check();
     if (gl && (gl.isContextLost() || gl.getError() !== gl.NO_ERROR)) throw new Error('WebGL error');
     const samples = times.slice(warmup);
-    return { ...summarize(samples, costs), intervalsMs: samples, batchesMs: costs };
+    const stats = summarize(samples, costs);
+    if (capture && trial.cutoff === 0) references.set(trial.backend, capture);
+    return { ...stats, intervalsMs: samples, batchesMs: costs, rgbErrorPct };
   } finally {
     canvas.remove();
     lighting?.dispose();
@@ -113,7 +142,8 @@ type Result = Trial & { sample?: Awaited<ReturnType<typeof measure>>; error?: st
 function show(result: Result) {
   const row = rows.insertRow();
   const { mode, backend, lights, range, sample } = result;
-  for (const text of [mode, backend, lights, range]) row.insertCell().textContent = String(text);
+  const labels = compare ? [backend, result.cutoff!, sample?.rgbErrorPct?.toFixed(2) ?? '–'] : [mode, backend, lights, range];
+  for (const text of labels) row.insertCell().textContent = String(text);
   if (sample) {
     for (const value of [sample.fps, sample.p95Ms, sample.batchMs]) row.insertCell().textContent = value.toFixed(2);
   } else {
@@ -138,8 +168,9 @@ async function run() {
   const name = new Date().toISOString().replace(/[:.]/g, '-') + '-benchmark';
   const results: Result[] = [];
   const reverse = params.has('reverse');
-  const plan = trials();
-  if (reverse) plan.reverse();
+  const references = new Map<Backend, Uint8ClampedArray>();
+  const plan = compare ? cutoffTrials(reverse) : trials();
+  if (!compare && reverse) plan.reverse();
   const controller = new AbortController();
   const hide = () => { if (document.hidden) controller.abort(new Error('Page hidden')); };
   document.addEventListener('visibilitychange', hide);
@@ -150,9 +181,10 @@ async function run() {
     for (const trial of plan) {
       if (signal.aborted) break;
       status.textContent = `${results.length + 1} / ${plan.length} · ${trial.mode} ${trial.backend} · ${trial.lights} lights · range ${trial.range}`;
+      if (compare) status.textContent += ' · cutoff ' + trial.cutoff;
       const result: Result = { ...trial };
       try {
-        result.sample = await measure(trial, signal);
+        result.sample = await measure(trial, signal, references);
       } catch (error) {
         result.error = String(error);
       }
@@ -174,6 +206,10 @@ async function run() {
   const csv = ['mode,backend,lights,range,status,fps,p95_ms,batch_ms'];
   for (const { mode, backend, lights, range, sample, error } of results) {
     csv.push([mode, backend, lights, range, sample ? 'ok' : error ? 'failed' : 'unavailable', sample?.fps, sample?.p95Ms, sample?.batchMs].join(','));
+  }
+  if (compare) {
+    csv[0] += ',cutoff,rgb_error_pct';
+    results.forEach((r, i) => { csv[i + 1] += ',' + r.cutoff + ',' + (r.sample?.rgbErrorPct ?? ''); });
   }
   download('csv', csv.join('\n'), 'text/csv', name + '.csv');
   if (import.meta.env.DEV && params.has('inspect')) {
