@@ -93,6 +93,15 @@ renderer.lighting =
         },
       });
 await renderer.init();
+// Safari can report an unexpected loss as "destroyed", which Three.js
+// ignores. Reload the model too, since freeUploadedGeometry drops its CPU data.
+const device = (renderer.backend as { device?: GPUDevice }).device;
+const lost = document.querySelector<HTMLDialogElement>('#device-lost')!;
+lost.querySelector('button')!.addEventListener('click', () => location.reload());
+device?.lost.then(() => {
+  renderer.setAnimationLoop(null);
+  lost.showModal();
+});
 const noctil = renderer.lighting instanceof NoctilLighting ? renderer.lighting : null;
 
 const scene = new THREE.Scene();

@@ -34,6 +34,11 @@
         <p class="credit">Scene: <a href="https://developer.nvidia.com/orca/amazon-lumberyard-bistro">Amazon Lumberyard Bistro</a>, Amazon Lumberyard, from the NVIDIA Open Research Content Archive (ORCA), <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Changed: geometry compressed with Draco, textures with KTX2. Lights and moving props added at run time.</p>
       </div>
     </aside>
+    <dialog id="device-lost" aria-labelledby="lost-title">
+      <strong id="lost-title">Rendering stopped</strong>
+      <p>The GPU connection was lost. Reload the scene to continue.</p>
+      <button type="button" autofocus>Reload Bistro</button>
+    </dialog>
     <script type="module" src="/src/bistro.ts"></script>
   </body>
 </html>
