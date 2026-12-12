@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   BoxGeometry,
+  Color,
+  InstancedMesh,
+  Matrix4,
   Mesh,
   MeshStandardMaterial,
   PerspectiveCamera,
@@ -80,6 +83,31 @@ describe.each<Kind>(['point', 'spot'])('%s light shadows', async (kind) => {
       expect(around(shadowed, at, centre) / around(plain, at, centre)).toBeGreaterThan(0.95);
     }
   });
+});
+
+it('keeps coloured InstancedMesh tiles lit outside the ball shadow', async () => {
+  const { scene, camera } = ballOverFloor('point', true);
+  const floor = scene.children.find((c) => c instanceof Mesh && c.geometry instanceof PlaneGeometry)!;
+  floor.removeFromParent();
+  const tiles = new InstancedMesh(new PlaneGeometry(6, 12), new MeshStandardMaterial({ roughness: 1 }), 2);
+  tiles.rotation.x = -Math.PI / 2;
+  tiles.setMatrixAt(0, new Matrix4().makeTranslation(-3, 0, 0));
+  tiles.setMatrixAt(1, new Matrix4().makeTranslation(3, 0, 0));
+  tiles.setColorAt(0, new Color(0x00ffff));
+  tiles.setColorAt(1, new Color(0xffffff));
+  tiles.castShadow = tiles.receiveShadow = true;
+  scene.add(tiles);
+  const renderer = await makeRenderer(await NoctilLighting.create({ shadows: { sourceRadius: 0 } }));
+  for (let i = 0; i < 6; i++) {
+    await nextFrame();
+    await draw(renderer, scene, camera);
+  }
+  const pixels = await draw(renderer, scene, camera);
+  // Both tiles reflect green equally, even though only one reflects red.
+  const green = (x: number) => pixels[4 * (SIZE * (SIZE / 2) + column(camera, x)) + 1]!;
+  expect(green(3)).toBeGreaterThan(0.05);
+  expect(green(-3) / green(3)).toBeCloseTo(1, 1);
+  expect(green(-0.5)).toBeLessThan(green(-3) * 0.05);
 });
 
 describe('a shadow under a moving caster', () => {

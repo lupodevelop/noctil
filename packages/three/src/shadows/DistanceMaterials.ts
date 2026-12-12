@@ -46,7 +46,9 @@ export class DistanceMaterials {
   private create(source: Material | null, nearest: boolean): MeshBasicNodeMaterial {
     const material = new MeshBasicNodeMaterial({ side: DoubleSide, fog: false });
     const distance = positionWorld.sub(this.lightPosition).length().div(this.lightRange);
-    material.colorNode = vec4(distance, 0, 0, 1);
+    // Three.js multiplies colorNode by instance and batch colours. Write
+    // the distance after that step, keeping the material's alpha test.
+    material.outputNode = vec4(distance, 0, 0, 1);
     const map = (source as (Material & { map?: Parameters<typeof texture>[0] }) | null)?.map;
     if (source && map) {
       material.opacityNode = texture(map).a;
