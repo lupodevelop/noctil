@@ -7,6 +7,10 @@ them), tube lights and rect area lights. Rect area lights need
 `RectAreaLightNode.setLTC`, as in Three.js, and cast no shadow. Any other
 light, and any light object past `maxLights`, stays with Three.js.
 
+IES profiles follow the installed Three.js revision. r186 samples only
+the tilt angle. r187 also samples the turn around the spotlight axis,
+so an asymmetric profile can look different after an upgrade.
+
 ## How many lights
 
 `maxLights` is how many lights noctil takes: light objects first, then

@@ -1,3 +1,4 @@
+import { REVISION } from 'three/webgpu';
 import { acos, atan, clamp, cross, dot, int, normalize, vec2 } from 'three/tsl';
 import { PROFILE_COLUMNS, PROFILE_ROWS } from './profiles.js';
 import type { TslNode } from './tsl.js';
@@ -11,6 +12,11 @@ import type { TslNode } from './tsl.js';
  * profile's layer in `profiles`, a `ProfileAtlas` texture.
  */
 export function profileAt(profiles: TslNode, toLight: TslNode, back: TslNode, side: TslNode, layer: TslNode): TslNode {
+  // r186 samples at v=0 and uses the full width, without a texel inset.
+  if (REVISION === '186') {
+    const tilt = acos(clamp(dot(toLight, back), -1, 1)).div(Math.PI);
+    return profiles.sample(vec2(tilt, 0)).depth(int(layer)).level(0).r;
+  }
   const away = toLight.negate();
   // Clip w of the shadow camera, which looks down its -z: the back.
   const w = dot(away, back).negate();
