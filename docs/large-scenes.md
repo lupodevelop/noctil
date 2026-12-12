@@ -31,12 +31,14 @@ while rendering Bistro. The [texture view test](iphone-texture-views.md)
 reproduces memory growth in a small WebGPU page.
 
 The GPU can drop a device (driver reset, a tab long in the background), and
-Three.js stops rendering. Dispose the renderer, make a new one and give it
-the same lighting: shadows render again on the new device.
+Three.js stops rendering. On r186 call `lighting.dispose()` before disposing
+the renderer. On r187 the renderer calls it automatically. Give the new
+renderer the same lighting to render the shadows again.
 
 ```ts
 renderer.onDeviceLost = async () => {
-  renderer.dispose();
+  lighting.dispose(); // safe on both revisions
+  await renderer.dispose();
   renderer = new WebGPURenderer({ canvas });
   renderer.lighting = lighting;
   await renderer.init();

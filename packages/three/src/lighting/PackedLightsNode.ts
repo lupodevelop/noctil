@@ -1,4 +1,4 @@
-import { LightsNode, NodeUpdateType, PointLightNode, RectAreaLightNode, SpotLightNode, type Light, type NodeBuilder, type Texture } from 'three/webgpu';
+import { LightsNode, NodeUpdateType, PointLight, PointLightNode, RectAreaLight, RectAreaLightNode, SpotLight, SpotLightNode, type Light, type NodeBuilder, type Texture } from 'three/webgpu';
 import { texture } from 'three/tsl';
 import { recordBundlesAgain } from '../scene/bundleStatic.js';
 import type { PackableLight } from './pack.js';
@@ -194,10 +194,14 @@ function isHandled(light: Light, omniShadows: boolean): light is PackableLight {
     if (l.iesMap && (!image?.data || image.width !== PROFILE_COLUMNS)) return false;
     return !l.map && (!l.castShadow || omniShadows);
   }
+  // r186 dispatches by exact constructor. In r187 the light selects its
+  // node, so a custom node must take precedence over the built-in type.
+  const node = l._lightNode;
+  const legacy = node === undefined;
   // Three.js gives rect area lights no shadow: one marked to cast it stays
   // with Three.js, rather than take a cube shadow here.
-  if (l._lightNode === RectAreaLightNode) return !l.castShadow;
-  if (l._lightNode === PointLightNode) return !l.castShadow || omniShadows;
-  if (l._lightNode !== SpotLightNode || l.map) return false;
+  if (legacy ? l.constructor === RectAreaLight : node === RectAreaLightNode) return !l.castShadow;
+  if (legacy ? l.constructor === PointLight : node === PointLightNode) return !l.castShadow || omniShadows;
+  if ((legacy ? l.constructor !== SpotLight : node !== SpotLightNode) || l.map) return false;
   return !l.castShadow || omniShadows;
 }

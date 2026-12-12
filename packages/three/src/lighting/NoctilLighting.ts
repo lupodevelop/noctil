@@ -1,4 +1,4 @@
-import { Lighting, type Light } from 'three/webgpu';
+import { Lighting, type Light, type LightsNode } from 'three/webgpu';
 import { OMNI_SHADOW_DEFAULTS, OmniShadows, type OmniShadowOptions, type ShadowUsage } from '../shadows/OmniShadows.js';
 import { QUALITY_ORDER, liveLimits, pickBinning, pickQuality, qualityDefaults, readDeviceHints, type Quality } from '../quality.js';
 import { recordBundlesAgain } from '../scene/bundleStatic.js';
@@ -8,6 +8,9 @@ import type { LightField } from './LightField.js';
 import type { TslNode } from './tsl.js';
 import { ReferenceLightsNode } from './ReferenceLightsNode.js';
 import { TiledLightsNode } from './TiledLightsNode.js';
+
+// Three.js added Lighting.dispose and its weak registry of scene nodes in r187.
+const disposeLighting = (Lighting.prototype as { dispose?: () => void }).dispose;
 
 /** Shadow options. Each one left out comes from the quality level, then the defaults. */
 export type ShadowOptions = Partial<OmniShadowOptions>;
@@ -69,6 +72,8 @@ export class NoctilLighting extends Lighting {
   /** The options in use, with `quality` the level `auto` picked. */
   readonly options: Required<NoctilLightingOptions> & { quality: Quality; binning: 'cpu' | 'gpu' };
   private omni: OmniShadows | null = null;
+  private readonly legacyNodes = disposeLighting ? null : new Set<WeakRef<LightsNode>>();
+  private readonly legacyRegistry = this.legacyNodes && new FinalizationRegistry<WeakRef<LightsNode>>((ref) => this.legacyNodes!.delete(ref));
   private _probes: IrradianceProbes | null;
   private _occlusion: TslNode | null = null;
   private _debug: 'lights' | null = null;
@@ -186,12 +191,20 @@ export class NoctilLighting extends Lighting {
   }
 
   /**
-   * Frees what the GPU held, as `renderer.dispose()` does through it. The
+   * Frees what the GPU held. Call before disposing the renderer on r186.
+   * From r187, `renderer.dispose()` calls this automatically. The
    * lighting can then serve a new renderer: after a lost device, dispose the
    * old renderer, make a new one and give it this lighting.
    */
-  override dispose(): void {
-    super.dispose();
+  dispose(): void {
+    disposeLighting?.call(this);
+    if (this.legacyNodes) {
+      for (const ref of this.legacyNodes) {
+        this.legacyRegistry!.unregister(ref);
+        ref.deref()?.dispose();
+      }
+      this.legacyNodes.clear();
+    }
     // three's Lighting keeps the nodes it disposed for their scenes.
     (this as unknown as { _lightsNodeMap: WeakMap<object, unknown> })._lightsNodeMap = new WeakMap();
     this.omni?.dispose();
@@ -215,6 +228,11 @@ export class NoctilLighting extends Lighting {
       mode === 'reference'
         ? new ReferenceLightsNode(maxLights, () => this.fields, cutoff)
         : new TiledLightsNode({ capacity: maxLights, tileSize, depthBins, scalarize, shadows: this.omni, probes: () => this.probes, fields: () => this.fields, room: () => this.room, occlusion: () => this.occlusion, debug: () => this.debug, binning, cutoff });
+    if (this.legacyNodes) {
+      const ref = new WeakRef(node);
+      this.legacyNodes.add(ref);
+      this.legacyRegistry!.register(node, ref, ref);
+    }
     return node.setLights(lights);
   }
 }

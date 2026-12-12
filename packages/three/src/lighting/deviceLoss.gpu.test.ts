@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BoxGeometry, Mesh, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, PointLight, Scene } from 'three/webgpu';
+import { BoxGeometry, Lighting, Mesh, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, PointLight, Scene } from 'three/webgpu';
 import { draw, difference, makeRenderer, nextFrame } from '../test/render.js';
 import { NoctilLighting } from './NoctilLighting.js';
 
@@ -37,7 +37,9 @@ describe('a device lost', () => {
     const lighting = await NoctilLighting.create();
     const first = await settled(lighting, scene, camera);
     // The device goes, and with it what the GPU held.
-    first.renderer.dispose();
+    if (!('dispose' in Lighting.prototype)) lighting.dispose();
+    await first.renderer.dispose();
+    expect(lighting.shadowUsage()).toBeNull();
     const again = await settled(lighting, scene, camera);
     const fresh = await settled(await NoctilLighting.create(), scene, camera);
     expect(difference(again.pixels, fresh.pixels).mean).toBeLessThan(1e-3);
@@ -51,7 +53,9 @@ describe('a device lost', () => {
     const { device } = first.renderer.backend as unknown as { device: GPUDevice };
     device.destroy();
     await device.lost;
-    first.renderer.dispose();
+    if (!('dispose' in Lighting.prototype)) lighting.dispose();
+    await first.renderer.dispose();
+    expect(lighting.shadowUsage()).toBeNull();
     const again = await settled(lighting, scene, camera);
     const fresh = await settled(await NoctilLighting.create(), scene, camera);
     expect(difference(again.pixels, fresh.pixels).mean).toBeLessThan(1e-3);
