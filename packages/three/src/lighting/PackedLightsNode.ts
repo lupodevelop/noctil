@@ -166,7 +166,12 @@ export abstract class PackedLightsNode extends LightsNode {
     if (!this.fallback && !this.onWebGL && !onWebGPU(builder)) {
       if (this.runsOnWebGL) this.onWebGL = true;
       else this.fallback = true;
+      // Three.js cached the first draw's key before we knew the backend.
+      // If shadow casters switch to Three.js, that key omits them. Never
+      // reuse their shader when castShadow turns off on the next draw.
+      const before = this.builtin.length;
       this.split(this.getLights());
+      if (this.builtin.length !== before) this.layout++;
     }
     return super.setupLightsNode(builder);
   }
