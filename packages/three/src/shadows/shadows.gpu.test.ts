@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   BoxGeometry,
   Color,
+  DataTexture,
   InstancedMesh,
   Matrix4,
   Mesh,
@@ -108,6 +109,27 @@ it('keeps coloured InstancedMesh tiles lit outside the ball shadow', async () =>
   expect(green(3)).toBeGreaterThan(0.05);
   expect(green(-3) / green(3)).toBeCloseTo(1, 1);
   expect(green(-0.5)).toBeLessThan(green(-3) * 0.05);
+});
+
+it('lets light through the transparent half of an alpha-tested caster', async () => {
+  const { scene, camera } = ballOverFloor('point', true);
+  scene.children.find((c) => c instanceof Mesh && c.geometry instanceof SphereGeometry)!.removeFromParent();
+  const map = new DataTexture(new Uint8Array([255, 255, 255, 0, 255, 255, 255, 255]), 2, 1);
+  map.needsUpdate = true;
+  const plate = new Mesh(new PlaneGeometry(4, 1), new MeshStandardMaterial({ map, alphaTest: 0.5 }));
+  plate.rotation.x = -Math.PI / 2;
+  plate.position.y = 2;
+  plate.castShadow = true;
+  scene.add(plate);
+  const renderer = await makeRenderer(await NoctilLighting.create({ shadows: { sourceRadius: 0 } }));
+  for (let i = 0; i < 6; i++) {
+    await nextFrame();
+    await draw(renderer, scene, camera);
+  }
+  const pixels = await draw(renderer, scene, camera);
+  const floor = (x: number) => around(pixels, column(camera, x), SIZE / 2);
+  expect(floor(-2)).toBeGreaterThan(0.05);
+  expect(floor(2)).toBeLessThan(floor(-2) * 0.05);
 });
 
 describe('a shadow under a moving caster', () => {
