@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>noctil · Lighting benchmark</title>
+    <style>
+      :root { color-scheme: dark; font: 15px/1.5 system-ui,sans-serif; background: #080a10; color: #eef0fa; }
+      body { margin: auto; max-width: 860px; padding: 24px 14px; }
+      a { color: #9de5d9; }
+      h1 { font-size: clamp(24px, 6vw, 36px); letter-spacing: -.04em; margin: 12px 0 0; }
+      p { color: #bbc1d3; margin: 8px 0 16px; }
+      header { display: flex; justify-content: space-between; gap: 12px; }
+      #stage:empty { display: none; }
+      canvas { display: block; width: clamp(90px, 25vw, 154px); border-radius: 10px; }
+      button { font: inherit; background: #9de5d9; color: #081e21; border: 0; border-radius: 6px; padding: 10px 14px; cursor: pointer; }
+      button:disabled { opacity: .5; cursor: wait; }
+      nav { display: flex; align-items: center; gap: 16px; }
+      #status { color: #9de5d9; min-height: 1.5em; margin-top: 20px; }
+      table { width: 100%; font-size: clamp(11px, 2.8vw, 14px); border-collapse: collapse; font-variant-numeric: tabular-nums; }
+      td, th { text-align: right; padding: 9px 2px; border-bottom: 1px solid #252b39; overflow-wrap: anywhere; }
+      th { color: #afb7cc; font-weight: 500; }
+      :is(td, th):nth-child(-n+2) { text-align: left; }
+      td:nth-child(5) { color: #9de5d9; }
+      footer { color: #afb7cc; font-size: 13px; margin-top: 16px; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div>
+        <a href="./">noctil playground</a>
+        <h1>Lighting benchmark</h1>
+        <p>780 × 1398 · Moving point lights · No shadows</p>
+        <nav>
+          <button id="start">Run benchmark</button>
+          <a id="csv" hidden>CSV</a>
+          <a id="json" hidden>JSON</a>
+        </nav>
+      </div>
+      <div id="stage"></div>
+    </header>
+    <p id="status" role="status">Keep this tab visible during all 13 tests.</p>
+    <table aria-label="Benchmark results">
+      <thead><tr><th>Engine</th><th>Backend</th><th>Lights</th><th>Range</th><th>FPS</th><th>p95 ms</th><th>Batch ms</th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <footer>FPS and p95 use 120 animation frame intervals. Batch ms is the median time per frame across five batches of 30 renders. Three.js runs up to 32 lights to limit shader compilation on phones.</footer>
+    <script type="module" src="/src/benchmark.ts"></script>
+  </body>
+</html>

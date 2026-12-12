@@ -38,6 +38,7 @@ export default defineConfig({
     rollupOptions: {
       input: {
         main: fileURLToPath(new URL('index.html', import.meta.url)),
+        benchmark: fileURLToPath(new URL('benchmark.html', import.meta.url)),
         city: fileURLToPath(new URL('city.html', import.meta.url)),
         bistro: fileURLToPath(new URL('bistro.html', import.meta.url)),
         neon: fileURLToPath(new URL('neon.html', import.meta.url)),
