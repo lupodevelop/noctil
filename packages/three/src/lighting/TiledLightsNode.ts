@@ -178,7 +178,12 @@ export class TiledLightsNode extends PackedLightsNode {
     // Probe captures render the scene again, through this node. They keep
     // the shadows as they are rather than ask for the slots they see.
     const capturing = probes?.capturing === true;
-    if (probes && !capturing) probes.update(renderer, scene, camera, frame.frameId);
+    if (probes && !capturing) {
+      // Probes sample the atlas before the first shadow render. Initialize
+      // it as a target first or r186 replaces the texture they bound.
+      if (this.lastFrame < 0 && this.options.shadows) renderer.initRenderTarget(this.options.shadows.atlas);
+      probes.update(renderer, scene, camera, frame.frameId);
+    }
     this.fitGrid(renderer);
     // A pre-pass (depth, normals) renders the same view first: its culling
     // and shadows hold for the main pass too.
@@ -218,6 +223,9 @@ export class TiledLightsNode extends PackedLightsNode {
 
     const lights: TslNode = this.gl ? this.gl.lights.node() : storage(this.lightData, 'vec4', this.lightData.count).toReadOnly();
     const omni = this.gl ? undefined : this.options.shadows;
+    // On r186 the first use inside a shadow branch can leave the normal
+    // unset for fragments lit only by probes.
+    if (omni && this.probes) normalWorld.toStack();
     const shadowBuffer: TslNode = storage(this.shadowData, 'vec4', this.shadowData.count).toReadOnly();
     const shadow = omni
       ? (index: TslNode, illuminance: TslNode) =>

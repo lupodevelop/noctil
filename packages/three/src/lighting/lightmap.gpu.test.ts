@@ -43,12 +43,14 @@ describe('baked light maps', () => {
   });
 
   it('add the same light under noctil shadows as without them', async () => {
-    const { scene, camera, bake } = bakedScene(6);
-    scene.traverse((object) => {
-      object.castShadow = object.receiveShadow = !('isSpotLight' in object);
-    });
     /** The moving lights alone, and the baked light alone, as a renderer draws them once its shadows have settled. */
     const baked = async (shadows: boolean) => {
+      // r186 shares material update tracking across renderers. Give each
+      // renderer its own copy of the same seeded scene.
+      const { scene, camera, bake } = bakedScene(6);
+      scene.traverse((object) => {
+        object.castShadow = object.receiveShadow = !('isSpotLight' in object);
+      });
       const renderer = await makeRenderer(await NoctilLighting.create({ mode: 'tiled', shadows: shadows && { facesPerFrame: 48 } }));
       const frame = async () => {
         await draw(renderer, scene, camera);

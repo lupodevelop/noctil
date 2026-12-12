@@ -1,4 +1,4 @@
-import { RectAreaLight, RectAreaLightNode, type LightsNode, type NodeBuilder } from 'three/webgpu';
+import { RectAreaLight, RectAreaLightNode, TSL, type LightsNode, type NodeBuilder } from 'three/webgpu';
 import { If, cameraViewMatrix, clamp, cross, directPointLight, dot, float, int, max, normalView, positionView, smoothstep, sqrt, vec3, vec4 } from 'three/tsl';
 import { profileAt } from './ies.js';
 import type { TslNode } from './tsl.js';
@@ -168,6 +168,11 @@ export function shadePackedLight(
 
 /** Makes `setupLights` accumulate direct light the way the built-in nodes expect. */
 export function stackDirectLight(builder: NodeBuilder): void {
+  // r186 can initialize this normal inside the first light's shadow
+  // branch, although the indirect clearcoat term needs it unconditionally.
+  if ((builder.context as { lightingModel?: { clearcoat?: boolean } }).lightingModel?.clearcoat) {
+    (TSL as { clearcoatNormalView?: typeof normalView }).clearcoatNormalView?.toStack();
+  }
   const reflected = (
     builder.context as {
       reflectedLight: {
