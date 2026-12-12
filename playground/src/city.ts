@@ -230,7 +230,8 @@ const asphalt = new THREE.MeshStandardNodeMaterial();
   asphalt.colorNode = texture(asphaltTex.diff, tiled).rgb.mul(mix(1.0, 0.35, puddle));
   // Rain-wet everywhere, mirror-smooth in the puddles: lamps leave long streaks.
   asphalt.roughnessNode = mix(texture(asphaltTex.rough, tiled).g.mul(0.55), 0.02, puddle);
-  asphalt.normalNode = mix(normalMap(texture(asphaltTex.nor!, tiled)), normalView, puddle).normalize();
+  const wetNormal: Tsl = normalMap(texture(asphaltTex.nor!, tiled));
+  asphalt.normalNode = mix(wetNormal, normalView, puddle).normalize();
   asphalt.aoNode = texture(asphaltTex.ao, tiled).r;
 }
 
