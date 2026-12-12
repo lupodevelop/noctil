@@ -16,7 +16,7 @@ materials, loaders and animations stay plain Three.js.
 ## Use
 
 ```sh
-npm install @noctil/three@alpha three
+npm install @noctil/three@alpha three@^0.187.0
 ```
 
 ```ts
@@ -24,7 +24,8 @@ import { WebGPURenderer } from 'three/webgpu';
 import { NoctilLighting } from '@noctil/three';
 
 const renderer = new WebGPURenderer();
-renderer.lighting = await NoctilLighting.create();
+const lighting = await NoctilLighting.create();
+renderer.lighting = lighting;
 ```
 
 Point, spot, IES, tube and rect area lights are then lit by noctil, with
@@ -54,8 +55,11 @@ or without `castShadow`. Every other light stays with Three.js.
 
 ## Requirements
 
-Three.js r187 and a browser with WebGPU: Chrome and Edge on desktop and
+Three.js r186 or r187 and a browser with WebGPU: Chrome and Edge on desktop and
 Android, Safari 26, Firefox where WebGPU is enabled.
+
+On r186, call `lighting.dispose()` before `renderer.dispose()`. On r187,
+the renderer disposes the lighting automatically.
 
 On the WebGL 2 backend (`forceWebGL`, or no WebGPU) noctil still culls and
 shades the lights, on the CPU. Shadows, fog, probes and GPU-moved light

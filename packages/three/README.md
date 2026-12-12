@@ -10,7 +10,7 @@ and a frame budget. Preview: the API is not frozen yet.
 <sub>The [Amazon Lumberyard Bistro](https://developer.nvidia.com/orca/amazon-lumberyard-bistro) (CC BY 4.0), 322 lights.</sub>
 
 ```sh
-npm install @noctil/three@alpha three
+npm install @noctil/three@alpha three@^0.187.0
 ```
 
 ```ts
@@ -18,14 +18,18 @@ import { WebGPURenderer } from 'three/webgpu';
 import { NoctilLighting } from '@noctil/three';
 
 const renderer = new WebGPURenderer();
-renderer.lighting = await NoctilLighting.create();
+const lighting = await NoctilLighting.create();
+renderer.lighting = lighting;
 ```
 
 Point, spot, IES, tube and rect area lights are then lit by noctil, with
 or without `castShadow`. Every other light stays with Three.js. Up to
 `maxLights` lights are shaded (1024 at the default `high` quality).
 
-Needs Three.js r187. Without WebGPU, on the WebGL 2 backend, lights are
+Needs Three.js r186 or r187. Without WebGPU, on the WebGL 2 backend, lights are
 still culled and shaded, while shadows, fog and probes are off.
+
+On r186, call `lighting.dispose()` before `renderer.dispose()`. On r187,
+the renderer disposes the lighting automatically.
 
 MIT or Apache-2.0, at your option.
