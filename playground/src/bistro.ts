@@ -97,7 +97,13 @@ await renderer.init();
 // ignores. Reload the model too, since freeUploadedGeometry drops its CPU data.
 const device = (renderer.backend as { device?: GPUDevice }).device;
 const lost = document.querySelector<HTMLDialogElement>('#device-lost')!;
-lost.querySelector('button')!.addEventListener('click', () => location.reload());
+const reload = lost.querySelector('button')!;
+reload.addEventListener('click', () => location.reload());
+// After GPU loss Safari on iPhone can deliver touchend without a click.
+reload.addEventListener('touchend', (event) => {
+  event.preventDefault();
+  location.reload();
+});
 device?.lost.then(() => {
   renderer.setAnimationLoop(null);
   lost.showModal();
