@@ -27,6 +27,8 @@ export function benchOf(renderer: WebGPURenderer, draw: () => void) {
     let ms = Infinity;
     let cpu = Infinity;
     for (let i = 0; i < 10; i++) render();
+    // Drain the warm-up too, so its GPU work cannot spill into the first timed batch.
+    await done();
     for (let round = 0; round < rounds; round++) {
       let spent = 0;
       const start = performance.now();
