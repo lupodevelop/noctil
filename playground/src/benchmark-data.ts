@@ -7,6 +7,7 @@ export interface Trial {
   lights: number;
   range: number;
   cutoff?: number;
+  cutoffFade?: 'range' | 'edge';
 }
 
 export function trials(): Trial[] {
@@ -32,15 +33,17 @@ export function summarize(intervals: number[], batches: number[]) {
 
 /** Always capture each backend's reference before the other cutoffs. */
 export function cutoffTrials(reverse: boolean): Trial[] {
-  const values = [0.05, 0.1, 0.2];
+  const values = [0.1, 0.2, 0.25];
   const backends: Backend[] = ['WebGL2', 'WebGPU'];
-  if (reverse) {
-    values.reverse();
-    backends.reverse();
+  const fades = ['range', 'edge'] as const;
+  const cases: Trial[] = [];
+  for (const cutoff of [0, ...values]) {
+    for (const cutoffFade of fades) {
+      if (cutoff === 0 && cutoffFade === 'edge') continue;
+      for (const backend of backends) cases.push({ mode: 'Noctil', backend, lights: 160, range: 7, cutoff, cutoffFade });
+    }
   }
-  return [0, ...values].flatMap(cutoff => backends.map(backend => ({
-    mode: 'Noctil' as const, backend, lights: 160, range: 7, cutoff,
-  })));
+  return reverse ? [...cases.slice(0, 2).reverse(), ...cases.slice(2).reverse()] : cases;
 }
 
 /** Absolute RGB differences as a percentage of the reference sRGB channel sum. */

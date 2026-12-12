@@ -15,8 +15,8 @@ const compare = params.has('cutoff');
 if (compare) {
   document.querySelector('#benchmark-title')!.textContent = 'Cutoff benchmark';
   document.querySelector('#description')!.textContent = '160 lights · Range 7 · 780 × 1398 · No shadows';
-  document.querySelector('thead tr')!.innerHTML = '<th>Backend</th><th>Cutoff</th><th>RGB Δ %</th><th>FPS</th><th>p95 ms</th><th>Batch ms</th>';
-  status.textContent = 'Keep this tab visible during all 8 tests.';
+  document.querySelector('thead tr')!.innerHTML = '<th>Backend</th><th>Cutoff</th><th>Fade</th><th>RGB Δ %</th><th>FPS</th><th>p95 ms</th><th>Batch ms</th>';
+  status.textContent = 'Keep this tab visible during all 14 tests.';
 }
 
 function workload(renderer: T.WebGPURenderer, trial: Trial) {
@@ -59,7 +59,7 @@ async function measure(trial: Trial, signal: AbortSignal, references: Map<Backen
   };
   try {
     if (trial.mode === 'Noctil') {
-      lighting = await NoctilLighting.create({ maxLights: 160, binning: 'cpu', shadows: false, cutoff: trial.cutoff ?? 0 });
+      lighting = await NoctilLighting.create({ maxLights: 160, binning: 'cpu', shadows: false, cutoff: trial.cutoff ?? 0, cutoffFade: trial.cutoffFade });
       renderer.lighting = lighting;
     }
     await renderer.init();
@@ -142,7 +142,7 @@ type Result = Trial & { sample?: Awaited<ReturnType<typeof measure>>; error?: st
 function show(result: Result) {
   const row = rows.insertRow();
   const { mode, backend, lights, range, sample } = result;
-  const labels = compare ? [backend, result.cutoff!, sample?.rgbErrorPct?.toFixed(2) ?? '–'] : [mode, backend, lights, range];
+  const labels = compare ? [backend, result.cutoff!, result.cutoff ? result.cutoffFade! : '–', sample?.rgbErrorPct?.toFixed(2) ?? '–'] : [mode, backend, lights, range];
   for (const text of labels) row.insertCell().textContent = String(text);
   if (sample) {
     for (const value of [sample.fps, sample.p95Ms, sample.batchMs]) row.insertCell().textContent = value.toFixed(2);
@@ -181,7 +181,7 @@ async function run() {
     for (const trial of plan) {
       if (signal.aborted) break;
       status.textContent = `${results.length + 1} / ${plan.length} · ${trial.mode} ${trial.backend} · ${trial.lights} lights · range ${trial.range}`;
-      if (compare) status.textContent += ' · cutoff ' + trial.cutoff;
+      if (compare) status.textContent += ' · cutoff ' + trial.cutoff + ' ' + trial.cutoffFade;
       const result: Result = { ...trial };
       try {
         result.sample = await measure(trial, signal, references);
@@ -208,8 +208,8 @@ async function run() {
     csv.push([mode, backend, lights, range, sample ? 'ok' : error ? 'failed' : 'unavailable', sample?.fps, sample?.p95Ms, sample?.batchMs].join(','));
   }
   if (compare) {
-    csv[0] += ',cutoff,rgb_error_pct';
-    results.forEach((r, i) => { csv[i + 1] += ',' + r.cutoff + ',' + (r.sample?.rgbErrorPct ?? ''); });
+    csv[0] += ',cutoff,fade,rgb_error_pct';
+    results.forEach((r, i) => { csv[i + 1] += ',' + r.cutoff + ',' + r.cutoffFade + ',' + (r.sample?.rgbErrorPct ?? ''); });
   }
   download('csv', csv.join('\n'), 'text/csv', name + '.csv');
   if (import.meta.env.DEV && params.has('inspect')) {

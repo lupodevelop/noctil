@@ -28,7 +28,10 @@ test('cutoff comparisons always start with a reference per backend', () => {
     const plan = cutoffTrials(reverse);
     for (const backend of ['WebGL2', 'WebGPU']) {
       const cases = plan.filter(t => t.backend === backend);
-      assert.deepEqual(cases.map(t => t.cutoff), reverse ? [0, 0.2, 0.1, 0.05] : [0, 0.05, 0.1, 0.2]);
+      assert.deepEqual(cases.map(t => t.cutoff), reverse ? [0, 0.25, 0.25, 0.2, 0.2, 0.1, 0.1] : [0, 0.1, 0.1, 0.2, 0.2, 0.25, 0.25]);
+      for (const cutoff of [0.1, 0.2, 0.25]) {
+        assert.deepEqual(cases.filter(t => t.cutoff === cutoff).map(t => t.cutoffFade).sort(), ['edge', 'range']);
+      }
       assert.ok(cases.every(t => t.lights === 160 && t.range === 7));
     }
   }

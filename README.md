@@ -114,7 +114,7 @@ the report to `playground/inspect/<timestamp>-benchmark.jsonl`. Check for a
 finished run and compare only successful rows on the same device.
 
 Use `/benchmark.html?cutoff&run&inspect` to compare 160 lights of range 7
-with cutoff off and at 0.05, 0.1 and 0.2. Each backend gets its own uncut
+with cutoff off and both fade modes at 0.1, 0.2 and 0.25. Each backend gets its own uncut
 reference first, even with `&reverse`. RGB Δ is the sum of absolute sRGB
 channel differences divided by the reference channel sum, in percent.
 It compares the last animation frame at the same simulation step, outside
