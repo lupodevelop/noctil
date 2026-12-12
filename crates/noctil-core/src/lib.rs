@@ -8,7 +8,8 @@
 //! `1 / (penumbraCos - coneCos)` and `spot.w = coneCos * scale`. Point lights
 //! store `spot = (0, 0, 0, -1)`. A tube light is a point light whose light
 //! comes from the segment `pos ± tube.xyz`. Point and spot lights store a
-//! zero tube.
+//! zero tube vector. With edge fading, a shortened point or spot stores
+//! minus the new range divided by the original range in `tube.w`.
 //!
 //! A rect light has a decay of -1, its back normal and 0 in place of the
 //! spot term, half its width in `tube.xyz` and height over width in the last

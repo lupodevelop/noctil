@@ -47,6 +47,7 @@ export interface TiledLightsOptions {
   fields?: () => readonly LightField[];
   /** Illuminance under which a light is taken to reach no further (`limitReach`). 0 keeps every range. */
   cutoff?: number;
+  edgeFade?: boolean;
   /** Share of indirect light that reaches each fragment, 0 to 1 (ambient occlusion). Read each frame. */
   occlusion?: () => TslNode | null;
   /**
@@ -237,7 +238,7 @@ export class TiledLightsNode extends PackedLightsNode {
       : undefined;
 
     Fn(() => {
-      forEachLightAtFragment(this.walk(builder), (index) => shadePackedLight(builder, this, lights, index, true, shadow, this.lightShapes(), this.profilesNode));
+      forEachLightAtFragment(this.walk(builder), (index) => shadePackedLight(builder, this, lights, index, true, shadow, this.lightShapes(), this.profilesNode, this.options.edgeFade));
     }, 'void')();
 
     const { irradiance, radiance } = builder.context as unknown as { irradiance: TslNode; radiance: TslNode };
@@ -354,7 +355,7 @@ export class TiledLightsNode extends PackedLightsNode {
    */
   private binOnCpu(binner: DepthBinner, renderer: Renderer, camera: PerspectiveCamera, ready: ReadonlyMap<ShadowLight, OmniShadow> | undefined, capturing: boolean): number {
     binner.layerOf = this.layerOf;
-    const { count, viewLights, spheres, bins, order } = binner.update(this.handled, camera, this.options.fields?.() ?? [], this.capacity, this.options.cutoff, this.options.room?.());
+    const { count, viewLights, spheres, bins, order } = binner.update(this.handled, camera, this.options.fields?.() ?? [], this.capacity, this.options.cutoff, this.options.room?.(), this.options.edgeFade);
     if (ready) {
       // A light whose shadow is not ready yet is drawn unshadowed. A capture
       // sees it fully hidden instead, so probes do not take its light
@@ -403,7 +404,7 @@ export class TiledLightsNode extends PackedLightsNode {
       input.set(field.data.subarray(0, taken[i]! * FLOATS_PER_LIGHT), count * FLOATS_PER_LIGHT);
       count += taken[i]!;
     });
-    limitReach(input, count, this.options.cutoff ?? 0);
+    limitReach(input, count, this.options.cutoff ?? 0, this.options.edgeFade);
     const uploaded = count;
     fields.forEach((field, i) => {
       if (!field.motion) return;
@@ -458,7 +459,7 @@ export class TiledLightsNode extends PackedLightsNode {
     this.fitWebGL();
     gl = this.gl!;
     gl.binner.layerOf = this.layerOf;
-    const { count, viewLights, bins } = gl.binner.update(this.handled, camera, this.options.fields?.() ?? [], this.capacity, this.options.cutoff, this.options.room?.());
+    const { count, viewLights, bins } = gl.binner.update(this.handled, camera, this.options.fields?.() ?? [], this.capacity, this.options.cutoff, this.options.room?.(), this.options.edgeFade);
     gl.lights.data.set(viewLights);
     gl.bins.data.set(bins);
     // The core packs ceil(count / 32) words a tile, the shaders stride by

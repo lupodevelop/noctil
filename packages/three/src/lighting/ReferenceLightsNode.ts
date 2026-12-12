@@ -24,6 +24,7 @@ export class ReferenceLightsNode extends PackedLightsNode {
     capacity: number,
     private readonly fields: () => readonly LightField[] = () => [],
     private readonly cutoff = 0,
+    private readonly edgeFade = false,
   ) {
     super(capacity);
     this.data = new TexelArray(Math.max(capacity, 1) * (FLOATS_PER_LIGHT / 4));
@@ -45,7 +46,7 @@ export class ReferenceLightsNode extends PackedLightsNode {
       data.set(field.data.subarray(0, n * FLOATS_PER_LIGHT), count * FLOATS_PER_LIGHT);
       count += n;
     }
-    limitReach(data, count, this.cutoff);
+    limitReach(data, count, this.cutoff, this.edgeFade);
     this.data.upload();
     this.count.value = count;
     return undefined;
@@ -59,7 +60,7 @@ export class ReferenceLightsNode extends PackedLightsNode {
     const lights = this.data.node();
     Fn(() => {
       Loop({ start: int(0), end: this.count, type: 'int', condition: '<' }, ({ i }) => {
-        shadePackedLight(builder, this, lights, i, false, undefined, this.lightShapes(), this.profilesNode);
+        shadePackedLight(builder, this, lights, i, false, undefined, this.lightShapes(), this.profilesNode, this.edgeFade);
       });
     }, 'void')();
   }

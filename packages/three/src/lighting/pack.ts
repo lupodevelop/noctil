@@ -161,18 +161,26 @@ function packRect(light: RectAreaLight, m: ArrayLike<number>, out: Float32Array,
  * of the lights' intensity over squared distance. A rect area light falls
  * off as a point light of its radiance times its area.
  */
-export function limitReach(packed: Float32Array, count: number, cutoff: number): void {
+export function limitReach(packed: Float32Array, count: number, cutoff: number, edgeFade = false): void {
   if (cutoff <= 0) return;
   for (let o = 0; o < count * FLOATS_PER_LIGHT; o += FLOATS_PER_LIGHT) {
     const rect = packed[o + 7]! < 0;
     const decay = rect ? 2 : packed[o + 7]!;
     if (decay <= 0) continue;
-    const half2 = packed[o + 12]! ** 2 + packed[o + 13]! ** 2 + packed[o + 14]! ** 2;
+    const half2 = rect ? packed[o + 12]! ** 2 + packed[o + 13]! ** 2 + packed[o + 14]! ** 2 : 0;
     const area = rect ? 4 * half2 * packed[o + 15]! : 1;
     const luminance = (0.2126 * packed[o + 4]! + 0.7152 * packed[o + 5]! + 0.0722 * packed[o + 6]!) * area;
     // Never 0, which means unbounded.
-    const reach = Math.max((luminance / cutoff) ** (1 / decay), 1e-6);
+    const power = luminance / cutoff;
+    const reach = Math.max(decay === 2 ? Math.sqrt(power) : power ** (1 / decay), 1e-6);
     const range = packed[o + 3]!;
-    packed[o + 3] = range > 0 ? Math.min(range, reach) : reach;
+    if (range > 0 && range <= reach) continue;
+    packed[o + 3] = reach;
+    // Plain points and spots have a spare fourth vector. Preserve the
+    // original attenuation without changing the culling sphere. Tubes,
+    // rectangles and IES profiles use these slots for their geometry.
+    if (edgeFade && range > 0 && packed[o + 12] === 0 && packed[o + 13] === 0 && packed[o + 14] === 0 && packed[o + 15] === 0) {
+      packed[o + 15] = -reach / range;
+    }
   }
 }

@@ -44,7 +44,7 @@ export class DepthBinner {
    * core). With `cutoff`, ranges end where the light falls under it
    * (`limitReach`).
    */
-  update(lights: readonly PackableLight[], camera: Camera, fields: readonly LightField[] = [], room = Infinity, cutoff = 0, limit = room): DepthBins {
+  update(lights: readonly PackableLight[], camera: Camera, fields: readonly LightField[] = [], room = Infinity, cutoff = 0, limit = room, edgeFade = false): DepthBins {
     const c = this.culler;
     const own = lights.length;
     let count = own;
@@ -66,7 +66,7 @@ export class DepthBinner {
       input.set(field.data.subarray(0, taken[k]! * FLOATS_PER_LIGHT), at);
       at += taken[k]! * FLOATS_PER_LIGHT;
     });
-    limitReach(input, count, cutoff);
+    limitReach(input, count, cutoff, edgeFade);
     new Float32Array(buffer, viewPtr, 16).set(camera.matrixWorldInverse.elements);
     new Float32Array(buffer, c.projPtr(), 16).set(camera.projectionMatrix.elements);
 

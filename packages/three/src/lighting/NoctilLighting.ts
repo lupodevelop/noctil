@@ -62,6 +62,9 @@ export interface NoctilLightingOptions {
    * is a start.
    */
   cutoff?: number;
+  /** 'edge' keeps finite point and spot falloff inside the shortened range,
+   * fading at its edge. 'range' (default) uses Three.js falloff throughout. */
+  cutoffFade?: 'range' | 'edge';
 }
 
 /**
@@ -140,6 +143,7 @@ export class NoctilLighting extends Lighting {
     probes = null,
     binning = 'auto',
     cutoff = 0,
+    cutoffFade = 'range',
   }: NoctilLightingOptions = {}) {
     super();
     const level = quality === 'auto' ? pickQuality(readDeviceHints()) : quality;
@@ -155,6 +159,7 @@ export class NoctilLighting extends Lighting {
       probes,
       binning: binning === 'auto' ? pickBinning(filled.maxLights) : binning,
       cutoff,
+      cutoffFade,
     };
     this._probes = probes;
     this.live = level;
@@ -218,7 +223,8 @@ export class NoctilLighting extends Lighting {
   }
 
   override createNode(lights: Light[] = []) {
-    const { maxLights, mode, tileSize, depthBins, scalarize, shadows, binning, cutoff } = this.options;
+    const { maxLights, mode, tileSize, depthBins, scalarize, shadows, binning, cutoff, cutoffFade } = this.options;
+    const edgeFade = cutoff > 0 && cutoffFade === 'edge';
     if (mode === 'tiled' && shadows && !this.omni) {
       this.omni = new OmniShadows({ ...OMNI_SHADOW_DEFAULTS, ...shadows });
       const live = liveLimits(this.options, this.options.quality, this.live).shadows;
@@ -226,8 +232,8 @@ export class NoctilLighting extends Lighting {
     }
     const node =
       mode === 'reference'
-        ? new ReferenceLightsNode(maxLights, () => this.fields, cutoff)
-        : new TiledLightsNode({ capacity: maxLights, tileSize, depthBins, scalarize, shadows: this.omni, probes: () => this.probes, fields: () => this.fields, room: () => this.room, occlusion: () => this.occlusion, debug: () => this.debug, binning, cutoff });
+        ? new ReferenceLightsNode(maxLights, () => this.fields, cutoff, edgeFade)
+        : new TiledLightsNode({ capacity: maxLights, tileSize, depthBins, scalarize, shadows: this.omni, probes: () => this.probes, fields: () => this.fields, room: () => this.room, occlusion: () => this.occlusion, debug: () => this.debug, binning, cutoff, edgeFade });
     if (this.legacyNodes) {
       const ref = new WeakRef(node);
       this.legacyNodes.add(ref);

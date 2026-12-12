@@ -46,6 +46,22 @@ NoctilLighting.create({ cutoff: 0.05 });
 Each light's illuminance there is its luminance over its distance to the
 power of its `decay`. About 1% of the brightest lit surfaces is a start.
 
+The default `cutoffFade: 'range'` applies Three.js attenuation using the
+shorter range. This can dim surfaces well inside it. For point lights and
+ordinary spot lights with a finite range, try:
+
+```ts
+NoctilLighting.create({ cutoff: 0.2, cutoffFade: 'edge' });
+```
+
+With `'edge'`, a shortened light keeps its original attenuation through at
+least 80% of the new radius and fades smoothly to zero by the edge. The
+culling radius is the same in both modes. The extra shader work may cost
+more than it saves if few lights are shortened. Unbounded lights, tubes,
+rectangles and IES lights keep the default behavior. With cutoff off,
+neither mode adds shader work. Use the playground's
+[cutoff benchmark](../README.md#lighting-benchmark) to check the tradeoff.
+
 ## Light fields
 
 Thousands of lights are cheaper as a `LightField`, a typed array of point

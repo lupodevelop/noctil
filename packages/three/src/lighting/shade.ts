@@ -1,5 +1,6 @@
 import { RectAreaLight, RectAreaLightNode, TSL, type LightsNode, type NodeBuilder } from 'three/webgpu';
 import { If, cameraViewMatrix, clamp, cross, directPointLight, dot, float, int, max, normalView, positionView, smoothstep, sqrt, vec3, vec4 } from 'three/tsl';
+import { cutoffWindow } from './cutoff.js';
 import { profileAt } from './ies.js';
 import type { TslNode } from './tsl.js';
 
@@ -56,6 +57,7 @@ export function shadePackedLight(
   shadow?: (index: TslNode, illuminance: TslNode) => TslNode,
   shapes: LightShapes = { tubes: true, rects: true, ies: false },
   profiles?: TslNode,
+  edgeFade = false,
 ): void {
   const base = int(index).mul(4);
   const a: TslNode = lights.element(base);
@@ -144,12 +146,13 @@ export function shadePackedLight(
     const lit = facingOnly(builder) ? inRange.and(dot(normalView, lightVector).greaterThan(0)) : inRange;
 
     const shade = (radiant: TslNode) => {
-      const color = radiant.mul(spread);
+      const window = edgeFade ? cutoffWindow(a.w, t.w, dot(lightVector, lightVector)) : null;
+      const color = window ? radiant.mul(spread).mul(window.weight) : radiant.mul(spread);
       // @types/three 0.187 still declares `lightViewPosition`, but the runtime takes `lightVector`.
       const light = (directPointLight as unknown as (params: Record<string, unknown>) => DirectLight)({
         color,
         lightVector,
-        cutoffDistance: a.w,
+        cutoffDistance: window?.distance ?? a.w,
         decayExponent: b.w,
       });
       (builder as unknown as { lightsNode: LightsNode }).lightsNode.setupDirectLight(builder, owner, light);

@@ -253,6 +253,33 @@ describe('limitReach', () => {
     expect(out[3]).toBeCloseTo(20, 4);
   });
 
+  it('uses the same culling radius with either fade and leaves the default tag clear', () => {
+    const normal = packed([new PointLight(0xffffff, 4, 20)]);
+    const edge = normal.slice();
+    limitReach(normal, 1, 0.04);
+    limitReach(edge, 1, 0.04, true);
+    expect(normal[15]).toBe(0);
+    expect(normal.slice(0, 15)).toEqual(edge.slice(0, 15));
+  });
+
+  it('keeps the original range ratio only for plain shortened points and spots', () => {
+    const tube = new PointLight(0xffffff, 4, 20);
+    tube.userData.tubeLength = 2;
+    const spot = new SpotLight(0xffffff, 4, 20);
+    spot.position.set(0, 3, 0);
+    const out = packed([new PointLight(0xffffff, 4, 20), tube, new PointLight(0xffffff, 4, 8)]);
+    const cone = new Float32Array(FLOATS_PER_LIGHT);
+    spot.updateMatrixWorld();
+    packLights([spot], cone);
+    limitReach(cone, 1, 0.04, true);
+    limitReach(out, 3, 0.04, true);
+    expect(out[3]).toBe(10);
+    expect(out[15]).toBe(-0.5);
+    expect(cone[15]).toBe(-0.5);
+    expect(out[FLOATS_PER_LIGHT + 15]).toBe(0);
+    expect(out[2 * FLOATS_PER_LIGHT + 15]).toBe(0);
+  });
+
   it('keeps a shorter range the light already has', () => {
     const out = packed([new PointLight(0xffffff, 4, 5, 2)]);
     limitReach(out, 1, 0.01);

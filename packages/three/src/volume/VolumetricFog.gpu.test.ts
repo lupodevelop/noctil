@@ -204,6 +204,26 @@ describe('volumetric fog', () => {
     expect(least).toBeGreaterThan(Math.exp(-0.05 * 40 * 1.3) * 0.9);
   });
 
+  it('uses the shortened range and original falloff in fog', async () => {
+    const renderer = await makeRenderer(await NoctilLighting.create({ tileSize: 8, cutoff: 4, cutoffFade: 'edge' }));
+    const { scene, camera } = room(90, true);
+    const light = new PointLight(0xffffff, 400, 20, 2);
+    light.position.set(4, 0, -12);
+    scene.add(light);
+    const density = 0.03;
+    const foggy = centre(await render(renderer, scene, camera, fog => {
+      fog.density.value = density;
+      fog.anisotropy.value = 0;
+    }));
+    // At 400 / 10² = 4 the light ends. The fade starts at 8.
+    const expected = march(density, 0, t => {
+      const r2 = (t - 12) ** 2 + 16;
+      const x = Math.max(0, Math.min(1, (100 - r2) / 36));
+      return (1 - (r2 / 400) ** 2) ** 2 * x * x * (3 - 2 * x);
+    });
+    expect(Math.abs(foggy - expected)).toBeLessThan(expected * 0.1);
+  });
+
   it('scatters the light of a lamp it holds as a march through it does', async () => {
     const renderer = await makeRenderer(await NoctilLighting.create({ tileSize: 8 }));
     const { scene, camera } = room(90, true);

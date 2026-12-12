@@ -35,6 +35,7 @@ import {
   vec4,
 } from 'three/tsl';
 import { TiledLightsNode } from '../lighting/TiledLightsNode.js';
+import { cutoffWindow } from '../lighting/cutoff.js';
 import { profileAt } from '../lighting/ies.js';
 import { forEachLightAt } from '../lighting/lightWalk.js';
 import type { TslNode } from '../lighting/tsl.js';
@@ -392,7 +393,9 @@ export class VolumetricFogNode extends Node {
               If(rect.not().and(t.w.greaterThan(0)), () => {
                 spot.assign(profileAt(view.profiles, direction, c.xyz, t.xyz, t.w.sub(1)));
               });
-              const falloff = rect.select(patch, getDistanceAttenuation({ lightDistance: distance, cutoffDistance: a.w, decayExponent: b.w }));
+              const window = tiled?.options.edgeFade ? cutoffWindow(a.w, t.w, distance.mul(distance)) : null;
+              const attenuation = getDistanceAttenuation({ lightDistance: distance, cutoffDistance: window?.distance ?? a.w, decayExponent: b.w });
+              const falloff = rect.select(patch, window ? attenuation.mul(window.weight) : attenuation);
               const reaching = shadow ? shadow(index, world) : float(1);
               light.addAssign(b.rgb.mul(spot).mul(falloff).mul(reaching).mul(phase(dot(direction, toEye))));
             });
