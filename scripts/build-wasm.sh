@@ -21,7 +21,9 @@ if [ "$cli_version" != "$crate_version" ]; then
 fi
 
 flags=()
-[ "$profile" = release ] && flags=(--release)
+bindgen_flags=()
+# Release builds drop the name section, which only names functions in stack traces.
+[ "$profile" = release ] && flags=(--release) && bindgen_flags=(--remove-name-section)
 cargo build -p noctil-wasm --target wasm32-unknown-unknown --locked "${flags[@]}"
-wasm-bindgen --target web --out-dir packages/three/wasm \
+wasm-bindgen --target web --out-dir packages/three/wasm "${bindgen_flags[@]}" \
   "target/wasm32-unknown-unknown/$profile/noctil_wasm.wasm"
