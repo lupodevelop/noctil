@@ -1,4 +1,4 @@
-import { BundleGroup, type Material, type Mesh, type Object3D } from 'three/webgpu';
+import { BundleGroup, REVISION, type Material, type Mesh, type Object3D } from 'three/webgpu';
 
 const made = new Set<WeakRef<BundleGroup>>();
 
@@ -55,7 +55,12 @@ export function bundleStatic(root: Object3D): BundleStaticResult {
   });
   if (still.length > 0) {
     root.add(bundle);
-    for (const mesh of still) bundle.attach(mesh);
+    for (const mesh of still) {
+      // r186 culls while recording, permanently dropping meshes outside
+      // the camera's first view. r187 already records the entire bundle.
+      if (REVISION === '186') mesh.frustumCulled = false;
+      bundle.attach(mesh);
+    }
   }
   return { bundle, meshes: still.length };
 }
