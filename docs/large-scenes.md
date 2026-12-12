@@ -26,6 +26,10 @@ edited.
 
 ## Lost device
 
+On iPhone 13 we observed Safari's GPU process reach its memory limit
+while rendering Bistro. The [texture view test](iphone-texture-views.md)
+reproduces memory growth in a small WebGPU page.
+
 The GPU can drop a device (driver reset, a tab long in the background), and
 Three.js stops rendering. Dispose the renderer, make a new one and give it
 the same lighting: shadows render again on the new device.

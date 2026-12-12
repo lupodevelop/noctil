@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>WebGPU texture view memory test</title>
+  <style>body { font: 1rem/1.5 system-ui; margin: 2rem auto; max-width: 36rem; padding: 0 1rem; }</style>
+  <h1>WebGPU texture views</h1>
+  <p>Compare GPU process memory at the checkpoints. Both runs use 256 bind groups and one sampled 1×1 texture. Neither issues a draw.</p>
+  <nav><a href="?views=1">One shared view</a> · <a href="?views=256">256 distinct views</a></nav>
+  <pre id="report"></pre>
+  <script type="module">
+    const report = document.querySelector('#report');
+    const views = Number(new URLSearchParams(location.search).get('views'));
+    const log = line => { report.textContent += line + '\n'; };
+    const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+    async function run() {
+      const adapter = await navigator.gpu?.requestAdapter();
+      if (!adapter) throw new Error('WebGPU unavailable');
+      const device = await adapter.requestDevice();
+      let submitted = 0;
+      let stopped = false;
+      device.lost.then(info => {
+        stopped = true;
+        log(`Device lost after ${submitted} submissions: ${info.reason} ${info.message}`);
+      });
+      device.addEventListener('uncapturederror', event => {
+        if (!stopped) log(event.error.message);
+        stopped = true;
+      });
+
+      const sampled = device.createTexture({ size: [1, 1], format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING });
+      const target = device.createTexture({ size: [1, 1], format: 'rgba8unorm', usage: GPUTextureUsage.RENDER_ATTACHMENT });
+      const passDescriptor = { colorAttachments: [{ view: target.createView(), loadOp: 'clear', storeOp: 'store' }] };
+      const layout = device.createBindGroupLayout({
+        entries: [{ binding: 0, visibility: GPUShaderStage.FRAGMENT, texture: {} }],
+      });
+      const resources = Array.from({ length: views }, () => sampled.createView());
+      const groups = Array.from({ length: 256 }, (_, i) => device.createBindGroup({
+        layout, entries: [{ binding: 0, resource: resources[i % views] }],
+      }));
+
+      log(`${views} sampled view(s), 256 bind groups`);
+      // Pause on both sides of each boundary so a process monitor can
+      // sample the footprint after the queue drains. All resources are reused.
+      for (const limit of [512, 2048, 2056, 4096, 4104, 8192, 8200]) {
+        while (submitted < limit && !stopped) {
+          for (let i = 0; i < 8; i++) {
+            const encoder = device.createCommandEncoder();
+            const pass = encoder.beginRenderPass(passDescriptor);
+            for (const group of groups) pass.setBindGroup(0, group);
+            pass.end();
+            device.queue.submit([encoder.finish()]);
+            submitted++;
+          }
+          await device.queue.onSubmittedWorkDone();
+        }
+        if (stopped) return;
+        log(`${new Date().toISOString()}  ${submitted}`);
+        await sleep(2000);
+      }
+      if (!stopped) log('Done');
+    }
+
+    if (views === 1 || views === 256) run().catch(error => log(String(error)));
+  </script>
+</html>
