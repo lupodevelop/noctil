@@ -83,6 +83,20 @@ The Bistro is built from NVIDIA's FBX with `playground/scripts/convert-bistro.py
 and `compress-bistro.sh`, and needs three's Draco and Basis decoders under
 `playground/public/assets`.
 
+### Mobile stability checks
+
+Open `/bistro.html?mobile=1&inspect=900&inspectFrames=30000` on the phone
+using the HTTPS network address printed by `pnpm dev`. Keep the page in
+the foreground. Add `&mode=none` for a control run without the local lights.
+
+The dev server writes one JSONL file per run in `playground/inspect/`.
+Check the `ready` backend and the final `end` record. Its `reason` tells
+whether the page reached the frame count (`frames`), ran out of seconds
+(`timeout`, including load time), or lost the GPU device (`device-lost`).
+An incomplete log is inconclusive. The counter advances once per scene
+render returned to JavaScript, excluding loading and extra render passes.
+It does not measure GPU completion.
+
 ## License
 
 MIT or Apache-2.0, at your option.

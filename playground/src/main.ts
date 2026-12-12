@@ -1,3 +1,4 @@
+import { inspectFrame } from './inspect.js';
 import * as THREE from 'three/webgpu';
 import { ClusteredLighting } from 'three/addons/lighting/ClusteredLighting.js';
 import { DynamicLighting } from 'three/addons/lighting/DynamicLighting.js';
@@ -235,6 +236,7 @@ renderer.setAnimationLoop((time) => {
   moveLights(freeze ?? time / 1000);
   controls.update();
   renderer.render(scene, camera);
+  inspectFrame?.(renderer);
 
   const count = frameTimes.times.length;
   if (count > 0 && (count % 30 === 0 || count === WINDOW)) {

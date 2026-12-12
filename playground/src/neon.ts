@@ -1,3 +1,4 @@
+import { inspectFrame } from './inspect.js';
 import * as THREE from 'three/webgpu';
 import { cos, float, mix, mx_noise_float, positionWorld, reflector, renderOutput, sin, smoothstep, texture, uniform, vec2, vec3 } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
@@ -369,6 +370,7 @@ renderer.setAnimationLoop(() => {
   drift(seconds);
   controls.update();
   pipeline.render();
+  inspectFrame?.(renderer);
 });
 
 setInterval(() => {

@@ -1,3 +1,4 @@
+import { inspectFrame } from './inspect.js';
 import * as THREE from 'three/webgpu';
 import {
   renderOutput,
@@ -576,6 +577,7 @@ renderer.setAnimationLoop(() => {
   if (touring) followTour(now);
   else controls.update();
   pipeline.render();
+  inspectFrame?.(renderer);
   if (framesDrawn < 3) phase(`frame ${++framesDrawn}`);
   if (freeAt.length > 0 && now - frameTimes.start > freeAt[0]!) {
     freeAt.shift();

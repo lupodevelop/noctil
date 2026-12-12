@@ -1,3 +1,4 @@
+import { inspectFrame } from './inspect.js';
 import * as THREE from 'three/webgpu';
 import {
   abs,
@@ -636,6 +637,7 @@ renderer.setAnimationLoop(() => {
   controls.update();
   renderMirror();
   pipeline.render();
+  inspectFrame?.(renderer);
 });
 
 if (import.meta.env.DEV) Object.assign(window, { playground: { THREE, renderer, scene, camera, controls, mode } });
