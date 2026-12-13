@@ -113,6 +113,17 @@ browser and Three.js revision. With `&inspect` the dev server also saves
 the report to `playground/inspect/<timestamp>-benchmark.jsonl`. Check for a
 finished run and compare only successful rows on the same device.
 
+Open `/benchmark.html?msaa&run&inspect` to compare Noctil with the renderer's
+`antialias` setting on and off. Each backend draws the same scene twice per
+workload. Repeat with `&reverse` to swap the order. The MSAA column records
+the requested setting. Lowering it can leave jagged edges. The standard
+benchmark continues to request antialiasing.
+
+When comparing moving lights, rerun older WebGL 2 results from before the
+[texture refresh fix](https://github.com/lupodevelop/noctil/commit/33a1ac6).
+Static materials could reuse the first frame's light textures while the
+application kept moving the lights.
+
 Use `/benchmark.html?cutoff&run&inspect` to compare 160 lights of range 7
 with cutoff off and both fade modes at 0.1, 0.2 and 0.25. Each backend gets its own uncut
 reference first, even with `&reverse`. RGB Δ is the sum of absolute sRGB

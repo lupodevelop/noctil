@@ -1,7 +1,7 @@
 import * as T from 'three/webgpu';
 import { NoctilLighting } from '@noctil/three';
 import { benchOf } from './bench.js';
-import { cutoffTrials, imageError, settings, type Backend, summarize, trials, type Trial } from './benchmark-data.js';
+import { msaaTrials, cutoffTrials, imageError, settings, type Backend, summarize, trials, type Trial } from './benchmark-data.js';
 import { mulberry32 } from './random.js';
 
 const { width, height, seed, warmup, intervals, batches, frames } = settings;
@@ -12,6 +12,12 @@ const start = document.querySelector<HTMLButtonElement>('#start')!;
 const params = new URLSearchParams(location.search);
 
 const compare = params.has('cutoff');
+const msaa = !compare && params.has('msaa');
+if (msaa) {
+  document.querySelector('#benchmark-title')!.textContent = 'Noctil MSAA benchmark';
+  document.querySelector('thead tr')!.innerHTML = '<th>Backend</th><th>Lights</th><th>Range</th><th>MSAA</th><th>FPS</th><th>p95 ms</th><th>Batch ms</th>';
+  status.textContent = 'Keep this tab visible during all 16 tests.';
+}
 if (compare) {
   document.querySelector('#benchmark-title')!.textContent = 'Cutoff benchmark';
   document.querySelector('#description')!.textContent = '160 lights · Range 7 · 780 × 1398 · No shadows';
@@ -49,7 +55,7 @@ function workload(renderer: T.WebGPURenderer, trial: Trial) {
 
 async function measure(trial: Trial, signal: AbortSignal, references: Map<Backend, Uint8ClampedArray>) {
   if (trial.backend === 'WebGPU' && !navigator.gpu) return null;
-  const renderer = new T.WebGPURenderer({ forceWebGL: trial.backend === 'WebGL2', antialias: true });
+  const renderer = new T.WebGPURenderer({ forceWebGL: trial.backend === 'WebGL2', antialias: trial.antialias ?? true });
   const canvas = renderer.domElement as HTMLCanvasElement;
   let lighting: NoctilLighting | undefined;
   let failure: Error | undefined;
@@ -142,7 +148,8 @@ type Result = Trial & { sample?: Awaited<ReturnType<typeof measure>>; error?: st
 function show(result: Result) {
   const row = rows.insertRow();
   const { mode, backend, lights, range, sample } = result;
-  const labels = compare ? [backend, result.cutoff!, result.cutoff ? result.cutoffFade! : '–', sample?.rgbErrorPct?.toFixed(2) ?? '–'] : [mode, backend, lights, range];
+  const labels = msaa ? [backend, lights, range, result.antialias ? 'On' : 'Off']
+    : compare ? [backend, result.cutoff!, result.cutoff ? result.cutoffFade! : '–', sample?.rgbErrorPct?.toFixed(2) ?? '–'] : [mode, backend, lights, range];
   for (const text of labels) row.insertCell().textContent = String(text);
   if (sample) {
     for (const value of [sample.fps, sample.p95Ms, sample.batchMs]) row.insertCell().textContent = value.toFixed(2);
@@ -169,7 +176,7 @@ async function run() {
   const results: Result[] = [];
   const reverse = params.has('reverse');
   const references = new Map<Backend, Uint8ClampedArray>();
-  const plan = compare ? cutoffTrials(reverse) : trials();
+  const plan = msaa ? msaaTrials() : compare ? cutoffTrials(reverse) : trials();
   if (!compare && reverse) plan.reverse();
   const controller = new AbortController();
   const hide = () => { if (document.hidden) controller.abort(new Error('Page hidden')); };
@@ -181,6 +188,7 @@ async function run() {
     for (const trial of plan) {
       if (signal.aborted) break;
       status.textContent = `${results.length + 1} / ${plan.length} · ${trial.mode} ${trial.backend} · ${trial.lights} lights · range ${trial.range}`;
+      if (msaa) status.textContent += trial.antialias ? ' · MSAA on' : ' · MSAA off';
       if (compare) status.textContent += ' · cutoff ' + trial.cutoff + ' ' + trial.cutoffFade;
       const result: Result = { ...trial };
       try {
@@ -206,6 +214,10 @@ async function run() {
   const csv = ['mode,backend,lights,range,status,fps,p95_ms,batch_ms'];
   for (const { mode, backend, lights, range, sample, error } of results) {
     csv.push([mode, backend, lights, range, sample ? 'ok' : error ? 'failed' : 'unavailable', sample?.fps, sample?.p95Ms, sample?.batchMs].join(','));
+  }
+  if (msaa) {
+    csv[0] += ',antialias';
+    results.forEach((r, i) => { csv[i + 1] += ',' + r.antialias; });
   }
   if (compare) {
     csv[0] += ',cutoff,fade,rgb_error_pct';

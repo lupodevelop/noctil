@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cutoffTrials, imageError, trials, settings, summarize } from './src/benchmark-data.ts';
+import { msaaTrials, cutoffTrials, imageError, trials, settings, summarize } from './src/benchmark-data.ts';
 
 test('matches the light workloads across backends and caps standard lighting', () => {
   const plan = trials();
@@ -42,4 +42,15 @@ test('RGB error counts lost and added light, excluding alpha', () => {
   assert.equal(imageError(ref, new Uint8ClampedArray([90, 60, 50, 0])), 10);
   assert.throws(() => imageError(new Uint8ClampedArray(4), ref));
   assert.throws(() => imageError(ref, new Uint8ClampedArray(8)));
+});
+
+test('MSAA pairs change only antialiasing and leave the lighting benchmark alone', () => {
+  const cases = msaaTrials();
+  assert.equal(cases.length, 16);
+  assert.ok(trials().every(t => t.antialias === undefined));
+  for (let i = 0; i < cases.length; i += 2) {
+    const first = cases[i];
+    assert.equal(first.mode, 'Noctil');
+    assert.deepEqual(cases[i + 1], { ...first, antialias: !first.antialias });
+  }
 });

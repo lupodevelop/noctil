@@ -6,6 +6,7 @@ export interface Trial {
   backend: Backend;
   lights: number;
   range: number;
+  antialias?: boolean;
   cutoff?: number;
   cutoffFade?: 'range' | 'edge';
 }
@@ -16,6 +17,19 @@ export function trials(): Trial[] {
     // Limit standard lighting to avoid excessive shader compilation on phones.
     if (lights <= 32) cases.push({ mode: 'Three.js', backend: 'WebGL2', lights, range });
     for (const backend of ['WebGL2', 'WebGPU'] as const) cases.push({ mode: 'Noctil', backend, lights, range });
+  }
+  return cases;
+}
+
+// Keep each backend's pair adjacent. Alternate the order to reduce drift.
+export function msaaTrials(): Trial[] {
+  const cases: Trial[] = [];
+  for (const [lights, range] of [[0, 7], [32, 7], [160, 7], [160, 3]] as const) {
+    for (const backend of ['WebGL2', 'WebGPU'] as const) {
+      for (const antialias of [backend === 'WebGL2', backend !== 'WebGL2']) {
+        cases.push({ mode: 'Noctil', backend, lights, range, antialias });
+      }
+    }
   }
   return cases;
 }
