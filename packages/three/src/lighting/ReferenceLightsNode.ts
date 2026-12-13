@@ -1,5 +1,5 @@
-import type { NodeBuilder } from 'three/webgpu';
-import { Fn, Loop, int, uniform } from 'three/tsl';
+import type { NodeBuilder, NodeFrame, Renderer } from 'three/webgpu';
+import { Fn, Loop, int, renderGroup, uniform } from 'three/tsl';
 import type { LightField } from './LightField.js';
 import { FLOATS_PER_LIGHT, limitReach, packLights } from './pack.js';
 import { PackedLightsNode } from './PackedLightsNode.js';
@@ -17,7 +17,7 @@ import { TexelArray } from './texels.js';
 export class ReferenceLightsNode extends PackedLightsNode {
   private readonly data: TexelArray;
   protected override readonly runsOnWebGL = true;
-  private readonly count = uniform(0, 'int');
+  private readonly count = uniform(0, 'int').setGroup(renderGroup);
 
   /** `fields` gives the lights kept in typed arrays, shaded after the light objects. `cutoff` is as in `limitReach`. */
   constructor(
@@ -35,7 +35,7 @@ export class ReferenceLightsNode extends PackedLightsNode {
     super.dispose();
   }
 
-  override updateBefore(): undefined {
+  override updateBefore(frame: NodeFrame): undefined {
     if (this.fallback) return undefined;
     this.watchShapes();
     const { data } = this.data;
@@ -47,7 +47,7 @@ export class ReferenceLightsNode extends PackedLightsNode {
       count += n;
     }
     limitReach(data, count, this.cutoff, this.edgeFade);
-    this.data.upload();
+    this.data.upload(frame.renderer as Renderer);
     this.count.value = count;
     return undefined;
   }

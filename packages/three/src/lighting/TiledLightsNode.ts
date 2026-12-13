@@ -468,9 +468,9 @@ export class TiledLightsNode extends PackedLightsNode {
     const used = Math.ceil(count / 32);
     const { words } = this.masks;
     for (let tile = 0, tiles = this.masks.tilesX * this.masks.tilesY; tile < tiles; tile++) gl.masks.data.set(masks.subarray(tile * used, tile * used + used), tile * words);
-    gl.lights.upload();
-    gl.bins.upload();
-    gl.masks.upload();
+    gl.lights.upload(renderer);
+    gl.bins.upload(renderer);
+    gl.masks.upload(renderer);
     this.near.value = camera.near;
     this.far.value = camera.far;
     return undefined;

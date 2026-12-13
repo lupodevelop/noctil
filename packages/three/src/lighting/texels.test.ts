@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { FloatType, NearestFilter, RGBAFormat, RedIntegerFormat, UnsignedIntType } from 'three/webgpu';
 import { TEXELS_PER_ROW, TexelArray } from './texels.js';
 
@@ -26,10 +26,12 @@ describe('TexelArray', () => {
     expect([format, type]).toEqual([RedIntegerFormat, UnsignedIntType]);
   });
 
-  it('marks the texture for upload', () => {
+  it('uploads the new texture version immediately', () => {
     const texels = new TexelArray(4);
     const version = texels.texture.version;
-    texels.upload();
+    const initTexture = vi.fn();
+    texels.upload({ initTexture } as unknown as import('three/webgpu').Renderer);
+    expect(initTexture).toHaveBeenCalledWith(texels.texture);
     expect(texels.texture.version).toBe(version + 1);
   });
 });

@@ -1,4 +1,4 @@
-import { DataTexture, FloatType, NearestFilter, RGBAFormat, RedIntegerFormat, UnsignedIntType } from 'three/webgpu';
+import { type Renderer, DataTexture, FloatType, NearestFilter, RGBAFormat, RedIntegerFormat, UnsignedIntType } from 'three/webgpu';
 import { int, ivec2, texture, textureLoad } from 'three/tsl';
 import type { TslNode } from './tsl.js';
 
@@ -32,8 +32,11 @@ export class TexelArray<T extends Float32Array | Uint32Array = Float32Array> {
   }
 
   /** Sends `data` to the GPU before the next frame. */
-  upload(): void {
+  upload(renderer: Renderer): void {
     this.texture.needsUpdate = true;
+    // Static materials can refresh only shared uniforms. Upload explicitly
+    // so the shader sees moving lights even when texture bindings are skipped.
+    renderer.initTexture(this.texture);
   }
 
   /** A node whose `element(i)` is item `i`, as `storage(...).element(i)` would be. */
