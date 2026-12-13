@@ -97,10 +97,12 @@ describe('an IES spot light under a cutoff', () => {
   camera.lookAt(0, 0, 0);
   scene.updateMatrixWorld();
 
-  it('lights as far as its intensity makes it reach, as noctil ends every light', async () => {
-    const below = async (reach: number) =>
-      around(await draw(await makeRenderer(await NoctilLighting.create({ mode: 'tiled', shadows: false, cutoff: 10 / reach ** 2 })), scene, camera), SIZE / 2, SIZE / 2);
-    const three = around(await draw(await makeRenderer(), scene, camera), SIZE / 2, SIZE / 2);
+  it.each([false, true])('respects the profile inside the cutoff and goes dark beyond it, WebGL %s', async (webgl) => {
+    const below = async (reach: number) => {
+      const lighting = await NoctilLighting.create({ mode: 'tiled', shadows: false, cutoff: 10 / reach ** 2 });
+      return around(await draw(await makeRenderer(lighting, webgl), scene, camera), SIZE / 2, SIZE / 2);
+    };
+    const three = around(await draw(await makeRenderer(undefined, webgl), scene, camera), SIZE / 2, SIZE / 2);
     expect(three).toBeGreaterThan(0.001);
     // Far enough that the range's window takes nothing off, then short of the floor.
     expect(await below(20)).toBeCloseTo(three, 3);

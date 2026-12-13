@@ -140,14 +140,15 @@ export function shadePackedLight(
     // Points and tubes have a constant cone weight of one. Leave the third
     // packed vector and the direction normalization out of their shader.
     const spot = shapes.spots ? smoothstep(0, 1, dot(lightVector.normalize(), spotDirection).sub(c.w)).toVar() : float(1);
-    if (shapes.ies && profiles)
-      If(t.w.greaterThan(0), () => {
-        spot.assign(profileAt(profiles, lightVector.normalize(), spotDirection, tube, t.w.sub(1)));
-      });
     // Three.js attenuation is exactly zero past the cutoff distance (0 = unbounded),
     // so skipping those lights changes nothing but the cost.
     const inRange = a.w.lessThanEqual(0).or(dot(lightVector, lightVector).lessThan(a.w.mul(a.w)));
     const lit = facingOnly(builder) ? inRange.and(dot(normalView, lightVector).greaterThan(0)) : inRange;
+    // Avoid the angle calculations and profile sample for rejected fragments.
+    if (shapes.ies && profiles)
+      If(t.w.greaterThan(0).and(lit), () => {
+        spot.assign(profileAt(profiles, lightVector.normalize(), spotDirection, tube, t.w.sub(1)));
+      });
 
     const shade = (radiant: TslNode) => {
       const window = edgeFade ? cutoffWindow(a.w, t.w, dot(lightVector, lightVector)) : null;
