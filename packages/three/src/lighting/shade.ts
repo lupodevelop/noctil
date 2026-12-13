@@ -59,6 +59,7 @@ export function shadePackedLight(
   shapes: LightShapes = { spots: true, tubes: true, rects: true, ies: false },
   profiles?: TslNode,
   edgeFade = false,
+  quadratic = false,
 ): void {
   const base = int(index).mul(4);
   const a: TslNode = lights.element(base);
@@ -152,10 +153,11 @@ export function shadePackedLight(
       const window = edgeFade ? cutoffWindow(a.w, t.w, dot(lightVector, lightVector)) : null;
       const color = window ? radiant.mul(spread).mul(window.weight) : radiant.mul(spread);
       // @types/three 0.187 still declares `lightViewPosition`, but the runtime takes `lightVector`.
-      const light = (directPointLight as unknown as (params: Record<string, unknown>) => DirectLight)({
+      const distance = window?.distance ?? a.w;
+      const light = quadratic ? inverseSquareLight(color, lightVector, distance) : (directPointLight as unknown as (params: Record<string, unknown>) => DirectLight)({
         color,
         lightVector,
-        cutoffDistance: window?.distance ?? a.w,
+        cutoffDistance: distance,
         decayExponent: b.w,
       });
       (builder as unknown as { lightsNode: LightsNode }).lightsNode.setupDirectLight(builder, owner, light);
@@ -170,6 +172,19 @@ export function shadePackedLight(
       If(reaching.greaterThan(0), () => shade(b.rgb.mul(spot).mul(reaching)));
     });
   }
+}
+
+/** Three.js distance attenuation for decay 2. Use d² for both the inverse
+ * square and the fourth-power range fade. A zero range is unbounded. */
+function inverseSquareLight(color: TslNode, vector: TslNode, range: TslNode): DirectLight {
+  const d2: TslNode = dot(vector, vector);
+  const falloff = d2.max(0.01).reciprocal();
+  const bounded = range.greaterThan(0);
+  const fade = d2.div(bounded.select(range.mul(range), 1)).pow2().oneMinus().clamp().pow2();
+  return {
+    lightDirection: vector.normalize(),
+    lightColor: color.mul(bounded.select(falloff.mul(fade), falloff)),
+  };
 }
 
 /** Makes `setupLights` accumulate direct light the way the built-in nodes expect. */

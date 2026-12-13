@@ -143,9 +143,9 @@ export abstract class PackedLightsNode extends LightsNode {
     recordBundlesAgain();
   }
 
-  /** Shaders differ with the shapes they were built for, and after each `rebuild`. Bits 0, 1 and 5 are the subclasses'. */
+  /** Shaders differ with the shapes they were built for, and after each `rebuild`. Bits 0, 1, 5 and 7 are the subclasses'. */
   override customCacheKey(): number {
-    return super.customCacheKey() + (this.shapes.tubes ? 4 : 0) + (this.shapes.rects ? 8 : 0) + (this.shapes.ies ? 16 : 0) + (this.shapes.spots ? 64 : 0) + this.layout * 128;
+    return super.customCacheKey() + (this.shapes.tubes ? 4 : 0) + (this.shapes.rects ? 8 : 0) + (this.shapes.ies ? 16 : 0) + (this.shapes.spots ? 64 : 0) + this.layout * 256;
   }
 
   override dispose(): void {

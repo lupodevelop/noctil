@@ -150,6 +150,19 @@ export class TiledLightsNode extends PackedLightsNode {
     })().compute(1);
   }
 
+  // Once a light needs another exponent, keep the general shader. Fields
+  // can change their packed exponents without changing the scene lights.
+  private quadratic = true;
+
+  override setLights(lights: Light[]): this {
+    super.setLights(lights);
+    if (this.quadratic && !this.onWebGL && (this.options.fields?.().length || this.handled.some(light => 'decay' in light && light.decay !== 2))) {
+      this.quadratic = false;
+      this.rebuild();
+    }
+    return this;
+  }
+
   /** The renderer last drawn with, to fit the grid as each object is fetched. */
   private renderer: Renderer | null = null;
 
@@ -164,7 +177,7 @@ export class TiledLightsNode extends PackedLightsNode {
       this.watchOptions();
       this.fitGrid(this.renderer);
     }
-    return super.customCacheKey() + (this.probes ? 1 : 0) + (this.occlusion ? 2 : 0) + (this.view ? 32 : 0);
+    return super.customCacheKey() + (this.probes ? 1 : 0) + (this.occlusion ? 2 : 0) + (this.view ? 32 : 0) + (this.quadratic ? 128 : 0);
   }
 
   override updateBefore(frame: NodeFrame): undefined {
@@ -238,7 +251,7 @@ export class TiledLightsNode extends PackedLightsNode {
       : undefined;
 
     Fn(() => {
-      forEachLightAtFragment(this.walk(builder), (index) => shadePackedLight(builder, this, lights, index, true, shadow, this.lightShapes(), this.profilesNode, this.options.edgeFade));
+      forEachLightAtFragment(this.walk(builder), (index) => shadePackedLight(builder, this, lights, index, true, shadow, this.lightShapes(), this.profilesNode, this.options.edgeFade, this.quadratic && !this.gl));
     }, 'void')();
 
     const { irradiance, radiance } = builder.context as unknown as { irradiance: TslNode; radiance: TslNode };
