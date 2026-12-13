@@ -34,6 +34,21 @@ export function msaaTrials(): Trial[] {
   return cases;
 }
 
+// Match both lighting engines on WebGPU up to the standard shader limit.
+// At 160 lights, change only the range to vary overlap within Noctil.
+export function webgpuTrials(): Trial[] {
+  const cases: Trial[] = [];
+  for (const [lights, range] of [[0, 7], [8, 7], [32, 7], [160, 7], [160, 3]] as const) {
+    for (const mode of ['Three.js', 'Noctil'] as const) {
+      if (mode === 'Three.js' && lights > 32) continue;
+      for (const antialias of [mode === 'Three.js', mode !== 'Three.js']) {
+        cases.push({ mode, backend: 'WebGPU', lights, range, antialias });
+      }
+    }
+  }
+  return cases;
+}
+
 export function summarize(intervals: number[], batches: number[]) {
   if (intervals.length !== settings.intervals || batches.length !== settings.batches ||
       [...intervals, ...batches].some(ms => !Number.isFinite(ms) || ms <= 0)) throw new Error('Invalid frame samples');

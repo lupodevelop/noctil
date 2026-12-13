@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { msaaTrials, cutoffTrials, imageError, trials, settings, summarize } from './src/benchmark-data.ts';
+import { webgpuTrials, msaaTrials, cutoffTrials, imageError, trials, settings, summarize } from './src/benchmark-data.ts';
 
 test('matches the light workloads across backends and caps standard lighting', () => {
   const plan = trials();
@@ -52,5 +52,22 @@ test('MSAA pairs change only antialiasing and leave the lighting benchmark alone
     const first = cases[i];
     assert.equal(first.mode, 'Noctil');
     assert.deepEqual(cases[i + 1], { ...first, antialias: !first.antialias });
+  }
+});
+
+test('WebGPU controls match engines through 32 lights and pair MSAA at both Noctil ranges', () => {
+  const cases = webgpuTrials();
+  assert.equal(cases.length, 16);
+  for (const mode of ['Three.js', 'Noctil']) {
+    const rows = cases.filter(t => t.mode === mode);
+    const workloads = [[0, 7], [8, 7], [32, 7]];
+    if (mode === 'Noctil') workloads.push([160, 7], [160, 3]);
+    for (const [i, [lights, range]] of workloads.entries()) {
+      const pair = rows.slice(2 * i, 2 * i + 2);
+      assert.deepEqual(pair.map(t => t.antialias).sort(), [false, true]);
+      for (const { antialias, ...trial } of pair) {
+        assert.deepEqual(trial, { mode, backend: 'WebGPU', lights, range });
+      }
+    }
   }
 });

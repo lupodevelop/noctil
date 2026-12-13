@@ -1,7 +1,7 @@
 import * as T from 'three/webgpu';
 import { NoctilLighting } from '@noctil/three';
 import { benchOf } from './bench.js';
-import { msaaTrials, cutoffTrials, imageError, settings, type Backend, summarize, trials, type Trial } from './benchmark-data.js';
+import { webgpuTrials, msaaTrials, cutoffTrials, imageError, settings, type Backend, summarize, trials, type Trial } from './benchmark-data.js';
 import { mulberry32 } from './random.js';
 
 const { width, height, seed, warmup, intervals, batches, frames } = settings;
@@ -12,10 +12,11 @@ const start = document.querySelector<HTMLButtonElement>('#start')!;
 const params = new URLSearchParams(location.search);
 
 const compare = params.has('cutoff');
-const msaa = !compare && params.has('msaa');
+const control = !compare && params.has('webgpu');
+const msaa = control || (!compare && params.has('msaa'));
 if (msaa) {
-  document.querySelector('#benchmark-title')!.textContent = 'Noctil MSAA benchmark';
-  document.querySelector('thead tr')!.innerHTML = '<th>Backend</th><th>Lights</th><th>Range</th><th>MSAA</th><th>FPS</th><th>p95 ms</th><th>Batch ms</th>';
+  document.querySelector('#benchmark-title')!.textContent = control ? 'WebGPU MSAA benchmark' : 'Noctil MSAA benchmark';
+  document.querySelector('thead tr')!.innerHTML = `<th>${control ? 'Engine' : 'Backend'}</th><th>Lights</th><th>Range</th><th>MSAA</th><th>FPS</th><th>p95 ms</th><th>Batch ms</th>`;
   status.textContent = 'Keep this tab visible during all 16 tests.';
 }
 if (compare) {
@@ -148,7 +149,7 @@ type Result = Trial & { sample?: Awaited<ReturnType<typeof measure>>; error?: st
 function show(result: Result) {
   const row = rows.insertRow();
   const { mode, backend, lights, range, sample } = result;
-  const labels = msaa ? [backend, lights, range, result.antialias ? 'On' : 'Off']
+  const labels = msaa ? [control ? mode : backend, lights, range, result.antialias ? 'On' : 'Off']
     : compare ? [backend, result.cutoff!, result.cutoff ? result.cutoffFade! : '–', sample?.rgbErrorPct?.toFixed(2) ?? '–'] : [mode, backend, lights, range];
   for (const text of labels) row.insertCell().textContent = String(text);
   if (sample) {
@@ -176,7 +177,7 @@ async function run() {
   const results: Result[] = [];
   const reverse = params.has('reverse');
   const references = new Map<Backend, Uint8ClampedArray>();
-  const plan = msaa ? msaaTrials() : compare ? cutoffTrials(reverse) : trials();
+  const plan = control ? webgpuTrials() : msaa ? msaaTrials() : compare ? cutoffTrials(reverse) : trials();
   if (!compare && reverse) plan.reverse();
   const controller = new AbortController();
   const hide = () => { if (document.hidden) controller.abort(new Error('Page hidden')); };

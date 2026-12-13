@@ -34,6 +34,15 @@ workload. Repeat with `&reverse` to swap the order. The MSAA column records
 the requested setting. Lowering it can leave jagged edges. The standard
 benchmark continues to request antialiasing.
 
+Open `/benchmark.html?webgpu&run&inspect` to compare Three.js and Noctil
+on WebGPU with antialiasing on and off. Repeat with `&reverse`. At 0, 8
+and 32 point lights, subtract the off time from the on time within each
+engine using Batch ms. The zero-light pair includes the hemisphere light
+and geometry. It estimates the baseline cost of MSAA in this scene.
+At 160 lights only Noctil runs. Compare ranges 7 and 3 to see how the
+cost changes with light coverage. These are whole-frame measurements,
+so they cannot identify a particular shader instruction or driver cost.
+
 When comparing moving lights, rerun older WebGL 2 results from before the
 [texture refresh fix](https://github.com/lupodevelop/noctil/commit/33a1ac6).
 Static materials could reuse the first frame's light textures while the
@@ -45,6 +54,26 @@ reference first, even with `&reverse`. RGB Δ is the sum of absolute sRGB
 channel differences divided by the reference channel sum, in percent.
 It compares the last animation frame at the same simulation step, outside
 the timed work. A single frame cannot reveal flicker or temporal artifacts.
+
+## WebGPU control on iPhone 13
+
+Safari 27.2, Three.js r187, 780 × 1398. Each cell gives Batch ms in
+forward / reverse order for the same workload.
+
+| Engine | Lights | Range | MSAA off | MSAA on |
+| --- | ---: | ---: | ---: | ---: |
+| Three.js | 0 | 7 | 0.63 / 0.60 | 0.70 / 1.17 |
+| Noctil | 0 | 7 | 0.70 / 0.73 | 1.07 / 1.10 |
+| Three.js | 8 | 7 | 1.43 / 1.43 | 1.50 / 1.47 |
+| Noctil | 8 | 7 | 1.03 / 0.97 | 1.97 / 1.93 |
+| Three.js | 32 | 7 | 45.77 / 44.93 | 47.20 / 47.57 |
+| Noctil | 32 | 7 | 1.63 / 1.70 | 5.07 / 5.03 |
+| Noctil | 160 | 7 | 5.70 / 5.70 | 21.23 / 21.63 |
+| Noctil | 160 | 3 | 1.50 / 1.53 | 4.33 / 4.33 |
+
+On this phone, the extra time with MSAA grew with light coverage.
+At 160 lights, shrinking the range from 7 to 3 reduced the difference
+from about 16 ms to 2.8 ms. Changing range also changes the image.
 
 ## Mobile stability checks
 
