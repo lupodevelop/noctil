@@ -12,3 +12,5 @@ export { SHADOW_LAYER } from './shadows/shadowLayer.js';
 export { loadWasm } from './wasm.js';
 export { ResolutionBudget } from './budget/ResolutionBudget.js';
 export type { ResolutionBudgetOptions } from './budget/ResolutionBudget.js';
+export { LightBudget } from './budget/LightBudget.js';
+export type { LightBudgetOptions } from './budget/LightBudget.js';

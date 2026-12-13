@@ -35,6 +35,44 @@ lighting.adapt(budget);
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2) * scale);
 ```
 
+## Light budget at fixed resolution
+
+With tiled lighting, `LightBudget` adjusts how many local lights Noctil
+shades. It leaves render scale, quality level and shadow settings alone.
+Use the expected light count for the ceiling so reductions take effect
+even when the scene has fewer lights than the quality preset allows.
+
+```ts
+import { LightBudget, NoctilLighting } from '@noctil/three';
+
+const lighting = await NoctilLighting.create({ maxLights: 160 });
+renderer.lighting = lighting;
+const budget = new LightBudget({
+  targetMs: 1000 / 60,
+  minLights: 80,
+  maxLights: 160,
+});
+lighting.lightBudget = budget;
+
+// Once per displayed frame, before rendering
+budget.update(frameMs);
+```
+
+The limit starts at the ceiling. Sustained overruns lower it in up to
+eight steps. Each change takes up to twelve frames. After a run of calm
+frames, the controller tries a higher limit again. The binner keeps the
+most important lights in view. Individual lights can still pop in or out.
+The effective cap, `lighting.lightLimit`, also respects the active quality
+level. Lights handled by Three.js are outside this budget.
+
+Use `1000 / 30` or `1000 / 120` for other targets. Choose a rate the
+display and browser can deliver. Frame intervals include unrelated work,
+so reaching the minimum light count cannot guarantee the target rate.
+
+Set `lighting.lightBudget = null` to restore the quality level's limit.
+Call `budget.dispose()` when done. Create the budget after WASM loads
+(`NoctilLighting.create()` loads it).
+
 ## Temporal upscaling
 
 Render below the output size and rebuild the detail over frames. The

@@ -1,3 +1,4 @@
+import type { LightBudget } from '../budget/LightBudget.js';
 import { Lighting, type Light, type LightsNode } from 'three/webgpu';
 import { OMNI_SHADOW_DEFAULTS, OmniShadows, type OmniShadowOptions, type ShadowUsage } from '../shadows/OmniShadows.js';
 import { QUALITY_ORDER, liveLimits, pickBinning, pickQuality, qualityDefaults, readDeviceHints, type Quality } from '../quality.js';
@@ -83,6 +84,14 @@ export class NoctilLighting extends Lighting {
   private live: Quality;
   /** Lights shaded at the live quality. */
   private room: number;
+  /** Optional limit on tiled lighting. The caller updates and disposes the budget. */
+  lightBudget: LightBudget | null = null;
+
+  /** The current tiled light limit, capped by the active quality level. */
+  get lightLimit(): number {
+    return this.lightBudget ? Math.min(this.room, this.lightBudget.limit) : this.room;
+  }
+
   /** Lights kept in typed arrays (`LightField`), shaded after the light objects, within `maxLights`. May change at any time. */
   fields: LightField[] = [];
   /** Diffuse indirect light from a probe grid (`tiled`). May be set or replaced at any time. */
@@ -233,7 +242,7 @@ export class NoctilLighting extends Lighting {
     const node =
       mode === 'reference'
         ? new ReferenceLightsNode(maxLights, () => this.fields, cutoff, edgeFade)
-        : new TiledLightsNode({ capacity: maxLights, tileSize, depthBins, scalarize, shadows: this.omni, probes: () => this.probes, fields: () => this.fields, room: () => this.room, occlusion: () => this.occlusion, debug: () => this.debug, binning, cutoff, edgeFade });
+        : new TiledLightsNode({ capacity: maxLights, tileSize, depthBins, scalarize, shadows: this.omni, probes: () => this.probes, fields: () => this.fields, room: () => this.lightLimit, occlusion: () => this.occlusion, debug: () => this.debug, binning, cutoff, edgeFade });
     if (this.legacyNodes) {
       const ref = new WeakRef(node);
       this.legacyNodes.add(ref);

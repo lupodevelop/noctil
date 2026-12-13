@@ -7,7 +7,7 @@ import * as extras from './extras.js';
 describe('public API', () => {
   it('keeps the main entry point to lights, shadows and quality', () => {
     expect(Object.keys(main).sort()).toEqual(
-      ['LightField', 'NoctilLighting', 'QUALITY_LEVELS', 'QUALITY_ORDER', 'ResolutionBudget', 'SHADOW_LAYER', 'loadWasm', 'pickQuality', 'readCapabilities'].sort(),
+      ['LightBudget', 'LightField', 'NoctilLighting', 'QUALITY_LEVELS', 'QUALITY_ORDER', 'ResolutionBudget', 'SHADOW_LAYER', 'loadWasm', 'pickQuality', 'readCapabilities'].sort(),
     );
   });
 
