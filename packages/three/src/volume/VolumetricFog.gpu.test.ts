@@ -501,4 +501,28 @@ describe('volumetric fog', () => {
       expect(at(before, 8, 68)).toBeCloseTo(1, 3);
     });
   });
+  it('keeps its passes when the frame changes size, and draws the same', async () => {
+    const renderer = await makeRenderer(await NoctilLighting.create());
+    // Count the compute pipelines made: each new one is a shader compile, which can take a second on phones.
+    const device = (renderer.backend as unknown as { device: GPUDevice }).device;
+    let made = 0;
+    const create = device.createComputePipeline.bind(device);
+    const createAsync = device.createComputePipelineAsync.bind(device);
+    device.createComputePipeline = (descriptor) => (made++, create(descriptor));
+    device.createComputePipelineAsync = (descriptor) => (made++, createAsync(descriptor));
+    const { scene, camera } = room(20, false);
+    let before = -1;
+    const pixels = await render(renderer, scene, camera, (fog) => (fog.density.value = 0.05), {
+      frames: 60,
+      move: (frame) => {
+        if (frame === 30) {
+          before = made;
+          renderer.setSize(96, 80, false);
+        }
+      },
+    });
+    renderer.setSize(SIZE, SIZE, false);
+    expect(made).toBe(before);
+    expect(centre(pixels)).toBeCloseTo(Math.exp(-0.05 * 20), 3);
+  });
 });
