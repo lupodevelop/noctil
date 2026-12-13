@@ -68,3 +68,10 @@ it('rejects invalid targets and light counts', () => {
   for (const minLights of [0, 1.5, 161]) expect(() => new LightBudget({ ...options, minLights })).toThrow(/minLights/);
   for (const maxLights of [Infinity, 2 ** 32, 90.5]) expect(() => new LightBudget({ ...options, maxLights })).toThrow(/maxLights/);
 });
+
+it('defaults to an immediate cut and accepts only byte-sized fade durations', () => {
+  const budget = new LightBudget(options);
+  expect(budget.fadeFrames).toBe(0);
+  budget.dispose();
+  for (const fadeFrames of [-1, 0.5, 256, NaN]) expect(() => new LightBudget({ ...options, fadeFrames })).toThrow(/fadeFrames/);
+});

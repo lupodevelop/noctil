@@ -7,21 +7,28 @@ export interface LightBudgetOptions {
   minLights: number;
   /** Starting limit and ceiling, normally the number of lights in the scene. */
   maxLights: number;
+  /** Blend changes in selection over 0–255 lighting updates. Default 0 (instant). */
+  fadeFrames?: number;
 }
 
 /** Adjusts the tiled lighting limit independently of render scale and shadow quality.
  * Construct after loading WASM, then call update once per displayed frame. */
 export class LightBudget {
+  readonly fadeFrames: number;
   private readonly controller: ResolutionBudget;
   private readonly ceiling: number;
   private readonly perStep: number;
   private readonly perFrame: number;
   private current: number;
 
-  constructor({ targetMs, minLights, maxLights }: LightBudgetOptions) {
+  constructor({ targetMs, minLights, maxLights, fadeFrames = 0 }: LightBudgetOptions) {
     if (!Number.isFinite(targetMs) || targetMs <= 0) throw new RangeError('LightBudget: targetMs must be positive and finite');
     if (!Number.isSafeInteger(minLights) || !Number.isSafeInteger(maxLights) || minLights < 1 || minLights > maxLights || maxLights > 0xffffffff)
       throw new RangeError('LightBudget: expected integer limits 1 <= minLights <= maxLights <= 4294967295');
+
+    if (!Number.isInteger(fadeFrames) || fadeFrames < 0 || fadeFrames > 255)
+      throw new RangeError('LightBudget: fadeFrames must be an integer from 0 to 255');
+    this.fadeFrames = fadeFrames;
 
     // Keep scale fixed and reuse the core's overload detection and recovery probes.
     const span = maxLights - minLights;

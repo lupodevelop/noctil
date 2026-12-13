@@ -476,3 +476,30 @@ proptest! {
         }
     }
 }
+
+#[test]
+fn fading_tracks_input_order_and_reverses_without_changing_the_range() {
+    let mut z = ZBinner::new(16);
+    let mut bright = point_light([0., 0., -5.], 8.);
+    bright[4] = 100.;
+    let dim = point_light([0., 0., -4.], 8.);
+    z.set_fade_frames(4);
+    for (limit, expected) in [(2, 1.), (1, 0.75), (1, 0.5), (2, 0.75), (2, 1.)] {
+        z.set_limit(limit);
+        z.update(&[dim, bright].concat(), &IDENTITY, 0.1, 100.);
+        let at = z.order().iter().position(|&i| i == 0).unwrap() * FLOATS_PER_LIGHT;
+        assert_eq!(
+            &z.view_lights()[at + 3..at + 8],
+            &[8., expected, expected, expected, 2.]
+        );
+    }
+    z.set_limit(1);
+    for _ in 0..4 {
+        z.update(&[dim, bright].concat(), &IDENTITY, 0.1, 100.);
+    }
+    assert_eq!(z.order(), &[1]);
+    z.set_fade_frames(0);
+    z.set_limit(2);
+    z.update(&[dim, bright].concat(), &IDENTITY, 0.1, 100.);
+    assert_eq!(z.order().len(), 2);
+}

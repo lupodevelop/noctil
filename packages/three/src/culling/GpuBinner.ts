@@ -85,6 +85,9 @@ export class GpuBinner {
 
   /** Most lights left in view. Past it the least important are set aside. */
   limit = Infinity;
+  fadeFrames = 0;
+  private readonly duration = uniform(1);
+  private readonly resetFade = uniform(false);
 
   private readonly count = uniform(0, 'uint');
   private readonly room = uniform(0, 'uint');
@@ -105,8 +108,8 @@ export class GpuBinner {
     this.shadows = new StorageInstancedBufferAttribute(new Float32Array(n * floatsPerShadow), 4);
     this.bins = new StorageInstancedBufferAttribute(new Uint32Array(binCount * 2), 1);
     this.visible = new StorageInstancedBufferAttribute(new Uint32Array(1), 1);
-    // Per light: nearest and farthest depth, its bin (exact as a float), and
-    // in w its importance bucket or whether it was kept. Passes may bind at
+    // Per light: depth bounds, bucket (later bin), signed fade ticks.
+    // Positive ticks mark selected lights. Passes may bind at
     // most 8 storage buffers, so the counts below share one buffer too.
     const keys = new StorageInstancedBufferAttribute(new Float32Array(n * 4), 4);
     // Per bin, and one more for the lights out of view: the count, then where
@@ -175,8 +178,7 @@ export class GpuBinner {
     })().compute(Math.max(bins + 1, BUCKETS + 3));
 
     // Pass 1: cull, and count each light in view in the histogram of its
-    // importance. The key's w holds whether the light was kept, from the
-    // last update, then its bucket.
+    // importance. Preserve the previous weight until selection is known.
     const cull = Fn(() => {
       const i = instanceIndex;
       If(i.lessThan(this.count), () => {
@@ -196,13 +198,14 @@ export class GpuBinner {
         const lo = pick(unbounded, near, max(depth.sub(r), near));
         const hi = pick(unbounded, far, min(depth.add(r), far));
         const visible = lit.and(unbounded.or(inView));
-        const key = pick(visible, binOf(lo), uint(bins));
+
         const luminance: TslNode = dot(b.xyz, vec3(0.2126, 0.7152, 0.0722));
         const cover = r.div(max(length(centre), r));
-        const held = pick(keyOf.element(i).w.greaterThan(0.5), float(KEEP), float(1));
+        const previous: TslNode = keyOf.element(i).w.toVar();
+        const held = pick(previous.greaterThan(0), float(KEEP), float(1));
         const importance = luminance.mul(cover).mul(cover).mul(held);
         const bucket = clamp(floor(log2(max(importance, 1e-30)).sub(LOWEST).mul(STEPS)), 0, BUCKETS - 1);
-        keyOf.element(i).assign(vec4(lo, hi, float(key), bucket));
+        keyOf.element(i).assign(vec4(lo, hi, pick(visible, bucket, float(-1)), previous));
         If(visible, () => {
           atomicAdd(bucketOf(uint(bucket)), uint(1));
         });
@@ -237,16 +240,22 @@ export class GpuBinner {
       const i = instanceIndex;
       If(i.lessThan(this.count), () => {
         const record: TslNode = keyOf.element(i).toVar();
-        const key: TslNode = uint(record.z).toVar();
-        const bucket: TslNode = uint(record.w).toVar();
-        const visible = key.lessThan(uint(bins));
+        const visible = record.z.greaterThanEqual(0);
+        const bucket: TslNode = uint(max(record.z, 0)).toVar();
         const at: TslNode = atomicLoad(cutAt) as TslNode;
         const kept: TslNode = visible.and(bucket.greaterThan(at)).toVar();
         If(visible.and(bucket.equal(at)), () => {
           kept.assign((atomicAdd(takenAt, uint(1)) as TslNode).lessThan(atomicLoad(leftAt) as TslNode));
         });
-        const placed = pick(kept, key, uint(bins));
-        keyOf.element(i).assign(vec4(record.x, record.y, float(placed), pick(kept, float(1), float(0))));
+        // Reset on a new input layout. Keep fading lights in the depth bins
+        // until their last tick, without giving them the selection bonus.
+        const duration: TslNode = this.duration;
+        const previous = record.w.abs();
+        const up = pick(this.resetFade, duration, min(previous.add(1), duration));
+        const down = pick(visible.and(this.resetFade.not()), max(previous.sub(1), 0), float(0));
+        const ticks = pick(kept, up, down.negate()).toVar();
+        const placed = pick(ticks.notEqual(0), binOf(record.x), uint(bins));
+        keyOf.element(i).assign(vec4(record.x, record.y, float(placed), ticks));
         atomicAdd(countOf(placed), uint(1));
       });
     })().compute(n);
@@ -280,7 +289,8 @@ export class GpuBinner {
         const c: TslNode = lights.element(i.mul(4).add(2));
         const t: TslNode = lights.element(i.mul(4).add(3));
         viewOut.element(slot.mul(4)).assign(vec4(view.mul(vec4(a.xyz, 1)).xyz, a.w));
-        viewOut.element(slot.mul(4).add(1)).assign(lights.element(i.mul(4).add(1)));
+        const color: TslNode = lights.element(i.mul(4).add(1));
+        viewOut.element(slot.mul(4).add(1)).assign(vec4(color.rgb.mul(record.w.abs().div(this.duration)), color.w));
         viewOut.element(slot.mul(4).add(2)).assign(vec4(view.mul(vec4(c.xyz, 0)).xyz, c.w));
         viewOut.element(slot.mul(4).add(3)).assign(vec4(view.mul(vec4(t.xyz, 0)).xyz, t.w));
         for (let row = 0; row < shadowRows; row++)
@@ -344,6 +354,9 @@ export class GpuBinner {
    */
   update(renderer: Renderer, camera: Camera, count: number, shadowed = 0, uploaded = count): void {
     const { near, far } = camera as Camera & { near: number; far: number };
+    const duration = Math.max(1, this.fadeFrames);
+    this.resetFade.value = this.count.value !== count || this.duration.value !== duration;
+    this.duration.value = duration;
     this.count.value = count;
     this.room.value = Math.min(this.limit, count, 2 ** 32 - 1);
     this.near.value = near;

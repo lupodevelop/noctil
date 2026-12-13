@@ -72,6 +72,12 @@ impl LightCuller {
         self.zbinner.set_limit(limit);
     }
 
+    /// Fade changes of the selected lights over successive updates.
+    #[wasm_bindgen(js_name = setFadeFrames)]
+    pub fn set_fade_frames(&mut self, frames: u8) {
+        self.zbinner.set_fade_frames(frames);
+    }
+
     /// With `visible_only` the lights out of the view frustum are left out
     /// of every result, and the projection must be a perspective one.
     pub fn update(&mut self, near: f32, far: f32, visible_only: bool) {

@@ -5,7 +5,7 @@ import { FLOATS_PER_LIGHT, limitReach, packLights, type PackableLight } from '..
 import { wasmMemory } from '../wasm.js';
 
 export interface DepthBins {
-  /** Lights kept: those in view of a perspective camera (every light otherwise), up to the limit. */
+  /** Lights kept: those in view of a perspective camera (every light otherwise), including lights still fading out. */
   count: number;
   /** The packed lights, sorted by nearest view depth, with position, spot axis and tube in camera space. */
   viewLights: Float32Array;
@@ -44,7 +44,7 @@ export class DepthBinner {
    * core). With `cutoff`, ranges end where the light falls under it
    * (`limitReach`).
    */
-  update(lights: readonly PackableLight[], camera: Camera, fields: readonly LightField[] = [], room = Infinity, cutoff = 0, limit = room, edgeFade = false): DepthBins {
+  update(lights: readonly PackableLight[], camera: Camera, fields: readonly LightField[] = [], room = Infinity, cutoff = 0, limit = room, edgeFade = false, fadeFrames = 0): DepthBins {
     const c = this.culler;
     const own = lights.length;
     let count = own;
@@ -71,6 +71,7 @@ export class DepthBinner {
     new Float32Array(buffer, c.projPtr(), 16).set(camera.projectionMatrix.elements);
 
     const { near, far, isPerspectiveCamera } = camera as Camera & { near: number; far: number; isPerspectiveCamera?: boolean };
+    c.setFadeFrames(fadeFrames);
     c.setLimit(Math.min(limit, room, 2 ** 32 - 1));
     c.update(near, far, isPerspectiveCamera === true);
 

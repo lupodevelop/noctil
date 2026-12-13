@@ -35,6 +35,9 @@ pub struct ZBinner {
     importance: Vec<f32>,
     /// Input lights kept under the limit at the last update.
     was_kept: Vec<bool>,
+    fade_frames: u8,
+    weights: Vec<u8>,
+    previous: Vec<u8>,
 }
 
 impl ZBinner {
@@ -54,6 +57,9 @@ impl ZBinner {
             limit: usize::MAX,
             importance: Vec::new(),
             was_kept: Vec::new(),
+            fade_frames: 0,
+            weights: Vec::new(),
+            previous: Vec::new(),
         }
     }
 
@@ -63,6 +69,15 @@ impl ZBinner {
     /// so input indices should stay with their lights from frame to frame.
     pub fn set_limit(&mut self, limit: usize) {
         self.limit = limit;
+    }
+
+    /// Fade changes of selection over this many updates, by input index.
+    /// Zero or one cuts immediately. Outgoing lights can temporarily exceed the limit.
+    pub fn set_fade_frames(&mut self, frames: u8) {
+        if self.fade_frames != frames {
+            self.weights.clear();
+            self.fade_frames = frames;
+        }
     }
 
     /// Sorts and bins every light.
@@ -121,6 +136,11 @@ impl ZBinner {
         } else {
             self.was_kept.clear();
         }
+        if self.fade_frames > 1 {
+            self.fade(lights.len() / FLOATS_PER_LIGHT);
+        } else {
+            self.order.truncate(self.limit);
+        }
         // Depth and index packed in one integer sort in registers, where
         // indices sorted by depth would read each depth through its index.
         let unsorted = &self.unsorted_ranges;
@@ -138,6 +158,30 @@ impl ZBinner {
         self.fill_bins();
     }
 
+    // Rank at full intensity. Only the gathered RGB fades, so fading out
+    // never feeds back into the next selection or changes a light's bounds.
+    fn fade(&mut self, count: usize) {
+        std::mem::swap(&mut self.previous, &mut self.weights);
+        self.weights.clear();
+        self.weights.resize(count, 0);
+        let reset = self.previous.len() != count;
+        let mut rank = 0;
+        self.order.retain(|&index| {
+            let i = index as usize;
+            let selected = rank < self.limit;
+            rank += 1;
+            let weight = if reset {
+                if selected { self.fade_frames } else { 0 }
+            } else if selected {
+                self.previous[i].saturating_add(1).min(self.fade_frames)
+            } else {
+                self.previous[i].saturating_sub(1)
+            };
+            self.weights[i] = weight;
+            weight > 0
+        });
+    }
+
     /// Writes the per-light outputs in sorted order.
     fn gather(&mut self, lights: &[f32], view: &[f32; 16]) {
         self.ranges.clear();
@@ -151,6 +195,12 @@ impl ZBinner {
             let base = self.view_lights.len();
             self.view_lights.extend_from_slice(light);
             let moved = &mut self.view_lights[base..];
+            if self.fade_frames > 1 {
+                let weight = f32::from(self.weights[i]) / f32::from(self.fade_frames);
+                for channel in &mut moved[4..7] {
+                    *channel *= weight;
+                }
+            }
             let pos = transform_point(view, [light[0], light[1], light[2]]);
             let spot = transform_dir(view, [light[8], light[9], light[10]]);
             let tube = transform_dir(view, [light[12], light[13], light[14]]);
@@ -183,7 +233,7 @@ impl ZBinner {
         }
     }
 
-    /// Cuts `order` down to the `limit` most important lights, a light kept
+    /// Moves the `limit` most important lights to the front, a light kept
     /// at the last update weighing `KEEP` times its importance.
     fn keep_most_important(&mut self, lights: &[f32], view: &[f32; 16]) {
         let count = lights.len() / FLOATS_PER_LIGHT;
@@ -198,16 +248,13 @@ impl ZBinner {
         }
         let importance = &self.importance;
         let limit = self.limit;
-        if limit == 0 {
-            self.order.clear();
-        } else {
+        if limit > 0 {
             self.order.select_nth_unstable_by(limit - 1, |&a, &b| {
                 importance[b as usize].total_cmp(&importance[a as usize])
             });
-            self.order.truncate(limit);
         }
         self.was_kept.fill(false);
-        for &i in &self.order {
+        for &i in &self.order[..limit] {
             self.was_kept[i as usize] = true;
         }
     }

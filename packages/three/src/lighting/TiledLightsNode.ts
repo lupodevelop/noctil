@@ -30,6 +30,8 @@ export interface TiledLightsOptions {
   capacity: number;
   /** Lights to shade at most, within `capacity`, when lowered at run time. */
   room?: () => number;
+  /** Lighting updates to fade changes of selection over. */
+  fadeFrames?: () => number;
   /** Screen tile size in pixels. */
   tileSize: number;
   /** Uniform view-depth bins between camera near and far. */
@@ -368,7 +370,7 @@ export class TiledLightsNode extends PackedLightsNode {
    */
   private binOnCpu(binner: DepthBinner, renderer: Renderer, camera: PerspectiveCamera, ready: ReadonlyMap<ShadowLight, OmniShadow> | undefined, capturing: boolean): number {
     binner.layerOf = this.layerOf;
-    const { count, viewLights, spheres, bins, order } = binner.update(this.handled, camera, this.options.fields?.() ?? [], this.capacity, this.options.cutoff, this.options.room?.(), this.options.edgeFade);
+    const { count, viewLights, spheres, bins, order } = binner.update(this.handled, camera, this.options.fields?.() ?? [], this.capacity, this.options.cutoff, this.options.room?.(), this.options.edgeFade, this.options.fadeFrames?.());
     if (ready) {
       // A light whose shadow is not ready yet is drawn unshadowed. A capture
       // sees it fully hidden instead, so probes do not take its light
@@ -438,6 +440,7 @@ export class TiledLightsNode extends PackedLightsNode {
       shadows.fill(0, own * FLOATS_PER_SHADOW, records * FLOATS_PER_SHADOW);
       this.shadowed = own;
     }
+    gpu.fadeFrames = this.options.fadeFrames?.() ?? 0;
     gpu.limit = this.options.room?.() ?? Infinity;
     gpu.update(renderer, camera, count, records, uploaded);
     return count;
@@ -472,7 +475,7 @@ export class TiledLightsNode extends PackedLightsNode {
     this.fitWebGL();
     gl = this.gl!;
     gl.binner.layerOf = this.layerOf;
-    const { count, viewLights, bins } = gl.binner.update(this.handled, camera, this.options.fields?.() ?? [], this.capacity, this.options.cutoff, this.options.room?.(), this.options.edgeFade);
+    const { count, viewLights, bins } = gl.binner.update(this.handled, camera, this.options.fields?.() ?? [], this.capacity, this.options.cutoff, this.options.room?.(), this.options.edgeFade, this.options.fadeFrames?.());
     gl.lights.data.set(viewLights);
     gl.bins.data.set(bins);
     // The core packs ceil(count / 32) words a tile, the shaders stride by

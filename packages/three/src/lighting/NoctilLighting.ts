@@ -242,7 +242,7 @@ export class NoctilLighting extends Lighting {
     const node =
       mode === 'reference'
         ? new ReferenceLightsNode(maxLights, () => this.fields, cutoff, edgeFade)
-        : new TiledLightsNode({ capacity: maxLights, tileSize, depthBins, scalarize, shadows: this.omni, probes: () => this.probes, fields: () => this.fields, room: () => this.lightLimit, occlusion: () => this.occlusion, debug: () => this.debug, binning, cutoff, edgeFade });
+        : new TiledLightsNode({ capacity: maxLights, tileSize, depthBins, scalarize, shadows: this.omni, probes: () => this.probes, fields: () => this.fields, room: () => this.lightLimit, fadeFrames: () => this.lightBudget?.fadeFrames ?? 0, occlusion: () => this.occlusion, debug: () => this.debug, binning, cutoff, edgeFade });
     if (this.legacyNodes) {
       const ref = new WeakRef(node);
       this.legacyNodes.add(ref);

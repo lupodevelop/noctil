@@ -51,6 +51,7 @@ const budget = new LightBudget({
   targetMs: 1000 / 60,
   minLights: 80,
   maxLights: 160,
+  fadeFrames: 6,
 });
 lighting.lightBudget = budget;
 
@@ -61,9 +62,21 @@ budget.update(frameMs);
 The limit starts at the ceiling. Sustained overruns lower it in up to
 eight steps. Each change takes up to twelve frames. After a run of calm
 frames, the controller tries a higher limit again. The binner keeps the
-most important lights in view. Individual lights can still pop in or out.
-The effective cap, `lighting.lightLimit`, also respects the active quality
+most important lights in view.
+The target count, `lighting.lightLimit`, also respects the active quality
 level. Lights handled by Three.js are outside this budget.
+
+By default, each light switches on or off immediately. Set `fadeFrames`
+to an integer from 2 to 255 to blend changes of selection over that many
+lighting updates. Six updates take about 100 ms at 60 FPS with one render
+per frame. Outgoing lights still cost shading time until they go dark,
+so the number shaded can briefly exceed `lightLimit`. Leave the option
+at 0 for a strict limit. A value of 1 also switches immediately.
+
+Fades track input indices. Keep light and field ordering stable. The
+first update, a change in input count or a change of fade duration
+applies the new selection immediately. Removing a light from the scene
+or detaching the budget also takes effect immediately.
 
 Use `1000 / 30` or `1000 / 120` for other targets. Choose a rate the
 display and browser can deliver. Frame intervals include unrelated work,
