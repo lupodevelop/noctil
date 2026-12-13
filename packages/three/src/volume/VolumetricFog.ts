@@ -24,8 +24,8 @@ import {
   screenUV,
   smoothstep,
   sqrt,
+  storageTexture,
   texture3D,
-  texture3DLoad,
   textureStore,
   time,
   uniform,
@@ -149,9 +149,15 @@ export class VolumetricFogNode extends Node {
   /** The march of the gathered light toward the camera: what reaches it, and the share of the scene seen. */
   private volume: Storage3DTexture;
   private readonly sample: TslNode;
+  // The passes reach the textures through these nodes, made once: a new grid
+  // size swaps the textures they hold and keeps the passes, whose pipelines
+  // would otherwise compile again (a second on some phones).
+  private readonly gatheredOut: [TslNode, TslNode];
+  private readonly gatheredIn: [TslNode, TslNode];
+  private readonly volumeOut: TslNode;
   /** Gather and march passes, one pair for each way round the gathered textures. */
   private passes: [TslNode[], TslNode[]] | null = null;
-  /** What the passes were built for: grid size and the light masks they read. */
+  /** What the passes and textures were made for: grid size, slices and the light masks the passes read. */
   private built: { x: number; y: number; slices: number; masks: StorageInstancedBufferAttribute | null } | null = null;
   private frames = 0;
 
@@ -185,6 +191,9 @@ export class VolumetricFogNode extends Node {
     this.gathered = [this.makeVolume(1, 1), this.makeVolume(1, 1)];
     this.volume = this.makeVolume(1, 1);
     this.sample = texture3D(this.volume);
+    this.gatheredOut = [storageTexture(this.gathered[0]), storageTexture(this.gathered[1])];
+    this.gatheredIn = [texture3D(this.gathered[0]), texture3D(this.gathered[1])];
+    this.volumeOut = storageTexture(this.volume);
     this.updateBeforeType = NodeUpdateType.FRAME;
   }
 
@@ -209,16 +218,24 @@ export class VolumetricFogNode extends Node {
     // slices at medium.
     const quality = (renderer.lighting as { quality?: unknown }).quality;
     const slices = quality === 'medium' ? Math.max(1, Math.round(this.slicesWanted / 2)) : this.slicesWanted;
-    if (!this.built || this.built.x !== grid.tilesX || this.built.y !== grid.tilesY || this.built.slices !== slices || this.built.masks !== grid.masks) {
+    // Slices are written into the passes, and new masks need new bindings:
+    // either one builds them again. A new grid size only needs new textures.
+    const rebuild = !this.built || this.built.slices !== slices || this.built.masks !== grid.masks;
+    if (rebuild || this.built!.x !== grid.tilesX || this.built!.y !== grid.tilesY) {
       this.slices = slices;
       this.depthSlices.value = slices;
-      for (const pass of this.passes?.flat() ?? []) pass.dispose();
       // A texture keeps the size the GPU first gave it: resize by replacing it.
       for (const texture of [...this.gathered, this.volume]) texture.dispose();
       this.gathered = [this.makeVolume(grid.tilesX, grid.tilesY), this.makeVolume(grid.tilesX, grid.tilesY)];
       this.volume = this.makeVolume(grid.tilesX, grid.tilesY);
+      this.gatheredOut.forEach((node, i) => (node.value = this.gathered[i]));
+      this.gatheredIn.forEach((node, i) => (node.value = this.gathered[i]));
+      this.volumeOut.value = this.volume;
       this.sample.value = this.volume;
-      this.passes = [this.buildPasses(lights, 0), this.buildPasses(lights, 1)];
+      if (rebuild) {
+        for (const pass of this.passes?.flat() ?? []) pass.dispose();
+        this.passes = [this.buildPasses(lights, 0), this.buildPasses(lights, 1)];
+      }
       this.built = { x: grid.tilesX, y: grid.tilesY, slices, masks: grid.masks };
       this.frames = 0;
     }
@@ -344,8 +361,9 @@ export class VolumetricFogNode extends Node {
     const g: TslNode = this.anisotropy;
     const view = tiled?.lightsInView(this.near, this.far, this.tilesX) ?? null;
     const shadow = view?.shadow ?? null;
-    const gathered = this.gathered[turn]!;
-    const last: TslNode = texture3D(this.gathered[1 - turn]!);
+    const gathered: TslNode = this.gatheredOut[turn];
+    const gatheredIn: TslNode = this.gatheredIn[turn];
+    const last: TslNode = this.gatheredIn[1 - turn];
     const ratio = log(float(this.range).div(near));
     const lens: TslNode = this.lens;
     const grid = vec2(this.tilesX, this.tilesY).mul(this.tilePixels);
@@ -449,7 +467,7 @@ export class VolumetricFogNode extends Node {
         const through: TslNode = float(1).toVar();
         Loop(slices, ({ i }: { i: TslNode }) => {
           const k = float(i);
-          const froxel: TslNode = texture3DLoad(gathered, ivec3(x, y, int(i)));
+          const froxel: TslNode = gatheredIn.load(ivec3(x, y, int(i)));
           const light = this.albedoHook ? froxel.rgb : froxel.rgb.add(this.ambient);
           // Light scattered in the slice and what reaches the camera of it,
           // integrated exactly for a medium constant over the slice (Hillaire 2015).
@@ -461,7 +479,7 @@ export class VolumetricFogNode extends Node {
           const kept: TslNode = exp(extinction.mul(span).negate()).toVar();
           carried.addAssign(light.mul(scattering).mul(float(1).sub(kept)).div(extinction).mul(through));
           through.mulAssign(kept);
-          textureStore(this.volume, ivec3(x, y, int(i)), vec4(carried, through)).toWriteOnly();
+          textureStore(this.volumeOut, ivec3(x, y, int(i)), vec4(carried, through)).toWriteOnly();
         });
       });
     })().compute(1);
