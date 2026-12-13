@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, onTestFinished } from 'vitest';
 import {
   BoxGeometry,
   Mesh,
@@ -458,5 +458,73 @@ describe('shadow cache', () => {
       expect(rendered.length).toBeLessThan(6);
       for (const eye of rendered) expect(eye.x).toBe(0);
     });
+  });
+});
+
+describe('moving shadow faces', () => {
+  async function pair(budget = 6, sameFace = false) {
+    const renderer = await makeRenderer();
+    const { scene, camera, light, shadows, ball } = setup(512, 6, 256, budget);
+    onTestFinished(async () => {
+      shadows.dispose();
+      await renderer.dispose();
+    });
+    const lamp = light(0);
+    const box = new Mesh(new BoxGeometry(1, 0.4, 0.3), new MeshStandardMaterial());
+    box.castShadow = true;
+    scene.add(box);
+    box.position.set(4, 2, 0);
+    ball.position.set(sameFace ? 6 : -4, 2, 0);
+    const step = () => {
+      scene.updateMatrixWorld();
+      shadows.update(renderer, scene, camera, [lamp]);
+      return shadows.usage().overlays;
+    };
+    step();
+    box.position.z = ball.position.z = 0.2;
+    step();
+    return { scene, box, ball, step };
+  }
+
+  it('redraws only the face where a caster moved', async () => {
+    const { box, step } = await pair();
+    box.position.z += 0.5;
+    expect(step()).toBe(1);
+    expect(step()).toBe(0);
+  });
+
+  it('updates a caster rotating or scaling around a fixed centre', async () => {
+    const { box, step } = await pair();
+    box.rotation.x = 0.5;
+    expect(step()).toBe(1);
+    box.scale.y = 2;
+    expect(step()).toBe(1);
+    expect(step()).toBe(0);
+  });
+
+  it('erases a departed caster even if another still covers the face', async () => {
+    const { scene, ball, step } = await pair(6, true);
+    scene.remove(ball);
+    expect(step()).toBe(1);
+    expect(step()).toBe(0);
+  });
+
+  it('reapplies the moving shadow after a still render overwrites its face', async () => {
+    const { scene, step } = await pair();
+    const still = new Mesh(new BoxGeometry(0.5, 0.5, 0.5), new MeshStandardMaterial());
+    still.position.set(6, 2, 0);
+    still.castShadow = true;
+    scene.add(still);
+    expect(step()).toBe(1);
+    expect(step()).toBe(0);
+  });
+
+  it('remembers each face at its own draw time under a one-face budget', async () => {
+    const { box, step } = await pair(1);
+    // +X was drawn first. It moves again while -X waits for its turn.
+    box.position.z += 0.5;
+    expect(step()).toBe(1);
+    expect(step()).toBe(1);
+    expect(step()).toBe(0);
   });
 });

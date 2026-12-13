@@ -129,8 +129,8 @@ interface LightState {
   overlayAge: number;
   /** Faces left to draw over in the light's current turn. */
   overlayPending: number;
-  /** Where each moving caster was, from where the light drew it, when the light last drew them all. */
-  overlayFrom: WeakMap<Caster, Vector3>;
+  /** Per-face snapshots, allocated only where moving casters reach. */
+  overlays: OverlayFace[];
   /** Updates since the light was switched off, 0 while it is on. */
   dark: number;
   /** Update the light was last passed in. */
@@ -158,7 +158,7 @@ const newState = (id: number): LightState => ({
   overlaid: 0,
   overlayAge: 0,
   overlayPending: 0,
-  overlayFrom: new WeakMap(),
+  overlays: [],
   dark: 0,
   seen: 0,
   shadow: { x: 0, y: 0, face: 0, radius: 0, position: new Vector3() },
@@ -188,6 +188,38 @@ const _sphere = new Sphere();
 const _position = new Vector3();
 const _axis = new Vector3();
 const _eye = new Vector3();
+
+/** Casters are visited in stable order. Compare against the last draw of
+ * this face, which can be several frames older than its neighbours. */
+class OverlayFace {
+  readonly current: Caster[] = [];
+  private readonly drawn: { caster: Caster; version: number; offset: Vector3 }[] = [];
+
+  changed(from: Vector3, side: number): boolean {
+    if (this.current.length !== this.drawn.length) return true;
+    for (let i = 0; i < this.current.length; i++) {
+      const caster = this.current[i]!;
+      const seen = this.drawn[i]!;
+      if (seen.caster !== caster || seen.version !== caster.shapeVersion) return true;
+      const now = _position.subVectors(caster.sphere.center, from);
+      const near = Math.max(now.length() - caster.sphere.radius, 1e-3);
+      // One texel on a 90° face spans 2 / side at unit distance.
+      if ((seen.offset.distanceTo(now) / near) * (side / 2) > 1) return true;
+    }
+    return false;
+  }
+
+  remember(from: Vector3): void {
+    this.drawn.length = this.current.length;
+    for (let i = 0; i < this.current.length; i++) {
+      const caster = this.current[i]!;
+      const seen = this.drawn[i] ??= { caster, version: 0, offset: new Vector3() };
+      seen.caster = caster;
+      seen.version = caster.shapeVersion;
+      seen.offset.subVectors(caster.sphere.center, from);
+    }
+  }
+}
 
 /**
  * Cached cube shadows for omni lights, packed in one atlas.
@@ -406,7 +438,7 @@ export class OmniShadows {
         // until the faces render again within the budget.
         this.resized.push({ from: s.slot, to: slot });
         s.todo = s.cone;
-        s.overlaid = 0;
+        s.overlaid = s.overlayPending = 0;
       } else if (slot.fresh || slot.size === 0) {
         s.urgent ||= s.ready && slot.size > 0;
         this.reset(s);
@@ -439,7 +471,8 @@ export class OmniShadows {
     s.todo = s.cone;
     s.ready = false;
     s.stale = 0;
-    s.overlaid = 0;
+    s.overlaid = s.overlayPending = 0;
+    s.overlays.length = 0;
   }
 
   /**
@@ -522,6 +555,8 @@ export class OmniShadows {
         renderer.setRenderTarget(target);
         renderer.render(scene, this.camera);
         this.textures.store(renderer, target, slot, face, true);
+        // Storing the still face also overwrites its moving layer.
+        s.overlaid &= ~(1 << face);
         this.drawn.faces++;
         s.todo &= ~(1 << face);
         budget--;
@@ -544,18 +579,36 @@ export class OmniShadows {
     const moving = this.casters.moving;
     const waiting: { s: LightState; faces: number }[] = [];
     for (const s of this.states.values()) {
-      let faces = 0;
-      if (s.inView && s.ready && s.slot) for (const caster of moving) faces |= facesCrossedBy(caster.sphere, origin(s), s.range, s.cone);
-      const left = s.overlaid & ~faces;
-      s.overlaid &= faces;
       if (!placed(s)) continue;
-      for (let mask = left; mask !== 0; mask &= mask - 1) this.textures.restore(renderer, s.slot, lowestFace(mask));
-      // Only casters whose shadow has moved by a texel since they were drawn,
-      // or that reach a face they were not drawn on, need drawing again.
-      if (faces === 0 || ((faces & ~s.overlaid) === 0 && !this.shifted(s, faceSide(s.slot)))) s.overlayAge = 0;
+      const from = origin(s);
+      for (const layer of s.overlays) if (layer) layer.current.length = 0;
+      if (s.inView && s.ready) {
+        for (const caster of moving) {
+          const crossed = facesCrossedBy(caster.sphere, from, s.range, s.cone);
+          for (let mask = crossed; mask; mask &= mask - 1) {
+            const face = lowestFace(mask);
+            (s.overlays[face] ??= new OverlayFace()).current.push(caster);
+          }
+        }
+      }
+      let dirty = 0;
+      for (let face = 0; face < s.overlays.length; face++) {
+        const layer = s.overlays[face];
+        if (!layer) continue;
+        const bit = 1 << face;
+        if (layer.current.length === 0) {
+          if (s.overlaid & bit) this.textures.restore(renderer, s.slot, face);
+          s.overlaid &= ~bit;
+          layer.remember(from);
+        } else if (!(s.overlaid & bit) || layer.changed(from, faceSide(s.slot))) {
+          dirty |= bit;
+        }
+      }
+      s.overlayPending &= dirty;
+      if (!dirty) s.overlayAge = 0;
       else {
         s.overlayAge++;
-        waiting.push({ s, faces });
+        waiting.push({ s, faces: dirty });
       }
     }
     const score = (s: LightState) => s.overlayAge * Math.max(s.priority, 1e-3);
@@ -570,8 +623,8 @@ export class OmniShadows {
       const target = this.textures.scratchFor(faceSide(slot));
       const from = origin(s);
       this.materials.from(from, s.range);
-      if ((s.overlayPending & faces) === 0) s.overlayPending = faces;
-      let mask = s.overlayPending & faces;
+      if (!s.overlayPending) s.overlayPending = faces;
+      let mask = s.overlayPending;
       for (; mask !== 0 && budget > 0; mask &= mask - 1, budget--) {
         const face = lowestFace(mask);
         this.textures.load(renderer, slot, face, target);
@@ -579,19 +632,13 @@ export class OmniShadows {
         renderer.setRenderTarget(target);
         renderer.render(this.casters.movers, this.camera);
         this.textures.store(renderer, target, slot, face, false);
+        s.overlays[face]!.remember(from);
         s.overlaid |= 1 << face;
         this.drawn.overlays++;
         s.overlayPending &= ~(1 << face);
       }
       // A light whose faces are not all drawn goes on with them next frame.
-      if (mask === 0) {
-        s.overlayAge = 0;
-        for (const caster of moving) {
-          const seen = s.overlayFrom.get(caster);
-          if (seen) seen.subVectors(caster.sphere.center, from);
-          else s.overlayFrom.set(caster, caster.sphere.center.clone().sub(from));
-        }
-      }
+      if (mask === 0) s.overlayAge = 0;
     }
     renderer.autoClear = true;
     this.drawing = 'still';
@@ -603,26 +650,5 @@ export class OmniShadows {
    */
   private aim(s: LightState, from: Vector3, face: number, side: number): void {
     placeFaceCamera(this.camera, from, face, s.near, s.range, side / 1024);
-  }
-
-  /**
-   * Whether a moving caster on the light's faces has moved, as the light
-   * sees it and since the light last drew it, by more than a texel of a
-   * face `side` texels wide at the caster's near side. Only the centre of
-   * each caster's bounding sphere is tracked, so a turn about that centre
-   * goes unseen. Track the matrix if casters spin in place.
-   */
-  private shifted(s: LightState, side: number): boolean {
-    const from = origin(s);
-    for (const caster of this.casters.moving) {
-      if (facesCrossedBy(caster.sphere, from, s.range, s.cone) === 0) continue;
-      const seen = s.overlayFrom.get(caster);
-      if (!seen) return true;
-      const now = _position.subVectors(caster.sphere.center, from);
-      const near = Math.max(now.length() - caster.sphere.radius, 1e-3);
-      // A 90° face spans 2 units at distance 1: a texel there is 2 / side.
-      if ((seen.distanceTo(now) / near) * (side / 2) > 1) return true;
-    }
-    return false;
   }
 }

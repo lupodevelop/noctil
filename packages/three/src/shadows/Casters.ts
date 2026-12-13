@@ -5,6 +5,8 @@ export interface Caster {
   sphere: Sphere;
   /** Moving: drawn over the cached shadows instead of into them. */
   moving: boolean;
+  /** Changes to the linear part of the world transform, independent of translation. */
+  shapeVersion: number;
 }
 
 interface Tracked extends Caster {
@@ -77,7 +79,7 @@ export class Casters {
     const caster = this.tracked.get(mesh);
     if (!caster) {
       const sphere = worldSphere(mesh, new Sphere());
-      this.tracked.set(mesh, { matrix: mesh.matrixWorld.clone(), sphere, seen: this.updates, still: 0, moving: false, proxy: null });
+      this.tracked.set(mesh, { matrix: mesh.matrixWorld.clone(), sphere, seen: this.updates, still: 0, shapeVersion: 0, moving: false, proxy: null });
       changed.push(sphere);
       return;
     }
@@ -86,6 +88,14 @@ export class Casters {
       if (!caster.moving) changed.push(caster.sphere.clone());
       caster.moving = true;
       caster.still = 0;
+      // Translation lives in the last column. A turn or change of scale
+      // can move the silhouette even when the sphere's centre stays put.
+      for (let i = 0; i < 12; i++) {
+        if (caster.matrix.elements[i] !== mesh.matrixWorld.elements[i]) {
+          caster.shapeVersion++;
+          break;
+        }
+      }
       caster.matrix.copy(mesh.matrixWorld);
       worldSphere(mesh, caster.sphere);
       caster.proxy ??= this.proxyOf(mesh);
