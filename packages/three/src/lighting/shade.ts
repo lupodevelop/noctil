@@ -9,6 +9,7 @@ type RectLight = Parameters<LightsNode['setupDirectRectAreaLight']>[2];
 
 /** Shapes of light a shader shades as such. It leaves out the code of the others. */
 export interface LightShapes {
+  spots: boolean;
   tubes: boolean;
   rects: boolean;
   /** Spot lights lit by an IES profile. */
@@ -55,7 +56,7 @@ export function shadePackedLight(
   index: TslNode,
   inViewSpace = false,
   shadow?: (index: TslNode, illuminance: TslNode) => TslNode,
-  shapes: LightShapes = { tubes: true, rects: true, ies: false },
+  shapes: LightShapes = { spots: true, tubes: true, rects: true, ies: false },
   profiles?: TslNode,
   edgeFade = false,
 ): void {
@@ -135,7 +136,9 @@ export function shadePackedLight(
       const cosine = max(dot(normalView, lightVector).div(sqrt(l2)), 1e-3);
       spread.assign(received.mul(l2).div(cosine));
     });
-    const spot = smoothstep(0, 1, dot(lightVector.normalize(), spotDirection).sub(c.w)).toVar();
+    // Points and tubes have a constant cone weight of one. Leave the third
+    // packed vector and the direction normalization out of their shader.
+    const spot = shapes.spots ? smoothstep(0, 1, dot(lightVector.normalize(), spotDirection).sub(c.w)).toVar() : float(1);
     if (shapes.ies && profiles)
       If(t.w.greaterThan(0), () => {
         spot.assign(profileAt(profiles, lightVector.normalize(), spotDirection, tube, t.w.sub(1)));
@@ -158,7 +161,7 @@ export function shadePackedLight(
       (builder as unknown as { lightsNode: LightsNode }).lightsNode.setupDirectLight(builder, owner, light);
     };
 
-    If(spot.greaterThan(0).and(lit), () => {
+    If(shapes.spots ? spot.greaterThan(0).and(lit) : lit, () => {
       if (!shadow) return shade(b.rgb.mul(spot));
       const illuminance = dot(b.rgb, vec3(0.2126, 0.7152, 0.0722))
         .mul(spot)

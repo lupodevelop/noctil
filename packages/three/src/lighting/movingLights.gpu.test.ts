@@ -1,14 +1,16 @@
 import { expect, it } from 'vitest';
-import { Mesh, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, PointLight, Scene } from 'three/webgpu';
+import { Mesh, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, PointLight, Scene, SpotLight } from 'three/webgpu';
 import { NoctilLighting } from './NoctilLighting.js';
 import { SIZE, around, drawsInto, makeRenderer, nextFrame } from '../test/render.js';
 
-it.each([
+const modes = [
   { mode: 'tiled', webgl: true },
   { mode: 'tiled', webgl: false },
   { mode: 'reference', webgl: true },
   { mode: 'reference', webgl: false },
-] as const)('moves a light over a static material, $mode, WebGL $webgl', async ({ mode, webgl }) => {
+] as const;
+
+it.each(modes)('moves a light over a static material, $mode, WebGL $webgl', async ({ mode, webgl }) => {
   const lighting = await NoctilLighting.create({ mode, shadows: false });
   const renderer = await makeRenderer(lighting, webgl);
   const scene = new Scene();
@@ -30,6 +32,33 @@ it.each([
     await nextFrame();
     const empty = await frame(scene, camera);
     expect(around(empty, SIZE / 4, SIZE / 2)).toBeLessThan(1e-4);
+  } finally {
+    lighting.dispose();
+    await renderer.dispose();
+  }
+});
+
+it.each(modes)('uses the cone on the first frame with a spot light, $mode, WebGL $webgl', async ({ mode, webgl }) => {
+  const lighting = await NoctilLighting.create({ mode, shadows: false });
+  const renderer = await makeRenderer(lighting, webgl);
+  const scene = new Scene();
+  const camera = new PerspectiveCamera(90, 1, 0.1, 20);
+  camera.position.z = 4;
+  const point = new PointLight(0xffffff, 5, 6);
+  const spot = new SpotLight(0xffffff, 5, 6, 0.4);
+  point.position.set(0, 0, 2);
+  spot.position.copy(point.position);
+  scene.add(new Mesh(new PlaneGeometry(8, 8), new MeshStandardMaterial()), point);
+  const frame = drawsInto(renderer);
+  try {
+    const before = await frame(scene, camera);
+    expect(around(before, SIZE / 4, SIZE / 2)).toBeGreaterThan(0.01);
+    scene.remove(point);
+    scene.add(spot);
+    await nextFrame();
+    const after = await frame(scene, camera);
+    expect(around(after, SIZE / 2, SIZE / 2)).toBeGreaterThan(0.1);
+    expect(around(after, SIZE / 4, SIZE / 2)).toBeLessThan(1e-4);
   } finally {
     lighting.dispose();
     await renderer.dispose();

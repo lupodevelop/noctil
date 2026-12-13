@@ -73,6 +73,11 @@ export abstract class PackedLightsNode extends LightsNode {
       const profile = taken ? profileOf(light) : null;
       if (taken && (!profile || profiles.has(profile) || profiles.size < MAX_PROFILES)) {
         if (profile) profiles.add(profile);
+        // Select the cone shader before Three.js looks up this draw's pipeline.
+        if (!this.shapes.spots && 'isSpotLight' in light) {
+          this.shapes.spots = true;
+          recordBundlesAgain();
+        }
         handled[h++] = light as PackableLight;
       } else builtin[b++] = light;
     }
@@ -83,7 +88,7 @@ export abstract class PackedLightsNode extends LightsNode {
   }
 
   /** Shapes of light the shaders were built for: they leave out the code for the others until one shows up. */
-  protected readonly shapes: LightShapes = { tubes: false, rects: false, ies: false };
+  protected readonly shapes: LightShapes = { spots: false, tubes: false, rects: false, ies: false };
 
   /** The IES profiles of the handled lights, and the texture node the shaders read them from. */
   private readonly profiles = new ProfileAtlas();
@@ -140,7 +145,7 @@ export abstract class PackedLightsNode extends LightsNode {
 
   /** Shaders differ with the shapes they were built for, and after each `rebuild`. Bits 0, 1 and 5 are the subclasses'. */
   override customCacheKey(): number {
-    return super.customCacheKey() + (this.shapes.tubes ? 4 : 0) + (this.shapes.rects ? 8 : 0) + (this.shapes.ies ? 16 : 0) + this.layout * 64;
+    return super.customCacheKey() + (this.shapes.tubes ? 4 : 0) + (this.shapes.rects ? 8 : 0) + (this.shapes.ies ? 16 : 0) + (this.shapes.spots ? 64 : 0) + this.layout * 128;
   }
 
   override dispose(): void {
