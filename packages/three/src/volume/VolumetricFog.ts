@@ -57,6 +57,18 @@ export interface VolumetricFogOptions {
   tileSize?: number;
   /** How much plumes churn, 0 to 1: 0 keeps them smooth. Default 0.6. */
   turbulence?: number;
+  /**
+   * Extinction per metre at world point `position`, given the fog's own there
+   * (`density` and the plumes). For a medium the app keeps itself, such as
+   * smoke simulated on a grid: `(p, own) => own.add(smokeAt(p))`. Read a few
+   * times a froxel.
+   */
+  densityAt?: (position: TslNode, own: TslNode) => TslNode;
+  /**
+   * Albedo at world point `position`, in place of `albedo`: dark smoke and
+   * white steam in the same fog.
+   */
+  albedoAt?: (position: TslNode) => TslNode;
 }
 
 /**
@@ -104,6 +116,8 @@ export class VolumetricFogNode extends Node {
   readonly turbulence: TslNode;
   /** Plumes in the fog, read every frame, up to `MAX_PLUMES`. */
   readonly plumes: FogPlume[] = [];
+  private readonly densityHook: VolumetricFogOptions['densityAt'] | null;
+  private readonly albedoHook: VolumetricFogOptions['albedoAt'] | null;
 
   private readonly colorNode: TslNode;
   private readonly depthNode: TslNode;
@@ -172,6 +186,8 @@ export class VolumetricFogNode extends Node {
     this.albedo = uniform(options.albedo ?? new Color(1, 1, 1));
     this.ambient = uniform(options.ambient ?? new Color(0, 0, 0));
     this.turbulence = uniform(options.turbulence ?? 0.6);
+    this.densityHook = options.densityAt ?? null;
+    this.albedoHook = options.albedoAt ?? null;
     this.gathered = [this.makeVolume(1, 1), this.makeVolume(1, 1)];
     this.volume = this.makeVolume(1, 1);
     this.sample = texture3D(this.volume);
@@ -230,7 +246,7 @@ export class VolumetricFogNode extends Node {
       data[i * 2 + 1]!.set(plume.height, plume.density, 0, 0);
     });
     this.plumeCount.value = plumes.length;
-    this.active.value = quality !== 'low' && ((this.density.value as number) > 0 || plumes.length > 0) ? 1 : 0;
+    this.active.value = quality !== 'low' && ((this.density.value as number) > 0 || plumes.length > 0 || this.densityHook !== null) ? 1 : 0;
     if (this.active.value === 0) {
       this.frames = 0;
       return undefined;
@@ -304,8 +320,14 @@ export class VolumetricFogNode extends Node {
     return volume;
   }
 
-  /** Extinction per metre at world point `p`: the fog's, and every plume's. */
+  /** Extinction per metre at world point `p`: the fog's own, or what `densityAt` makes of it. */
   private densityAt(p: TslNode): TslNode {
+    const own = this.ownDensityAt(p);
+    return this.densityHook ? this.densityHook(p, own) : own;
+  }
+
+  /** The fog's own extinction at world point `p`: its density, and every plume's. */
+  private ownDensityAt(p: TslNode): TslNode {
     const sigma: TslNode = float(this.density).toVar();
     const data: TslNode = this.plumeData;
     Loop({ start: int(0), end: this.plumeCount, type: 'int', condition: '<' }, ({ i }: { i: TslNode }) => {
@@ -429,7 +451,10 @@ export class VolumetricFogNode extends Node {
         const inside = before.z.lessThan(0).and(uv.x.greaterThanEqual(0)).and(uv.x.lessThanEqual(1)).and(uv.y.greaterThanEqual(0)).and(uv.y.lessThanEqual(1)).and(w.greaterThanEqual(0)).and(w.lessThanEqual(1));
         const kept: TslNode = last.sample(vec3(uv, w)).level(0);
         const share: TslNode = inside.select(this.keep, float(0));
-        textureStore(gathered, ivec3(x, y, k), mix(vec4(light, sigma), kept, vec4(share))).toWriteOnly();
+        // An albedo that changes from place to place tints the light here,
+        // where the froxel's position is known; the march takes it as it is.
+        const scattered: TslNode = this.albedoHook ? light.add(this.ambient).mul(this.albedoHook(world)) : light;
+        textureStore(gathered, ivec3(x, y, k), mix(vec4(scattered, sigma), kept, vec4(share))).toWriteOnly();
       });
     })().compute(1);
 
@@ -443,11 +468,11 @@ export class VolumetricFogNode extends Node {
         Loop(slices, ({ i }: { i: TslNode }) => {
           const k = float(i);
           const froxel: TslNode = gatheredIn.load(ivec3(x, y, int(i)));
-          const light = froxel.rgb.add(this.ambient);
+          const light = this.albedoHook ? froxel.rgb : froxel.rgb.add(this.ambient);
           // Light scattered in the slice and what reaches the camera of it,
           // integrated exactly for a medium constant over the slice (Hillaire 2015).
           const density = froxel.a;
-          const scattering: TslNode = this.albedo.mul(density);
+          const scattering: TslNode = this.albedoHook ? density : this.albedo.mul(density);
           const extinction = max(density, 1e-7);
           // The first slice starts at the camera.
           const span = reach(k.add(1)).sub(int(i).greaterThan(0).select(reach(k), float(0)));

@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { DataTexture, DataUtils, DoubleSide, FloatType, HalfFloatType, IESSpotLight, LinearFilter, Mesh, MeshBasicMaterial, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, PointLight, RectAreaLight, RectAreaLightNode, RedFormat, RenderPipeline, RenderTarget, RepeatWrapping, Scene, SpotLight, Vector3 } from 'three/webgpu';
+import { Color, DataTexture, DataUtils, DoubleSide, FloatType, HalfFloatType, IESSpotLight, LinearFilter, Mesh, MeshBasicMaterial, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, PointLight, RectAreaLight, RectAreaLightNode, RedFormat, RenderPipeline, RenderTarget, RepeatWrapping, Scene, SpotLight, Vector3 } from 'three/webgpu';
 import { RectAreaLightTexturesLib } from 'three/addons/lights/RectAreaLightTexturesLib.js';
 import type { WebGPURenderer } from 'three/webgpu';
-import { pass } from 'three/tsl';
+import { float, pass, vec3 } from 'three/tsl';
 import { NoctilLighting } from '../lighting/NoctilLighting.js';
 import { SIZE, makeRenderer, nextFrame } from '../test/render.js';
-import { volumetricFog, type VolumetricFogNode } from './VolumetricFog.js';
+import { volumetricFog, type VolumetricFogNode, type VolumetricFogOptions } from './VolumetricFog.js';
 
 const RANGE = 100;
 
@@ -24,10 +24,10 @@ function room(depth: number, lit: boolean) {
  * The fog over the scene after `frames` frames, enough for it to settle.
  * `move` runs before each frame.
  */
-async function render(renderer: WebGPURenderer, scene: Scene, camera: PerspectiveCamera, set: (fog: VolumetricFogNode) => void, { slices = 64, frames = 40, move = (_frame: number) => {} } = {}) {
+async function render(renderer: WebGPURenderer, scene: Scene, camera: PerspectiveCamera, set: (fog: VolumetricFogNode) => void, { slices = 64, frames = 40, move = (_frame: number) => {}, options = {} as VolumetricFogOptions } = {}) {
   const scenePass = pass(scene, camera, { samples: 0 });
   // Through another node, as a composed frame would be.
-  const fog = volumetricFog(scenePass.getTextureNode('output').mul(1), scenePass.getTextureNode('depth'), scene, camera, { range: RANGE, slices });
+  const fog = volumetricFog(scenePass.getTextureNode('output').mul(1), scenePass.getTextureNode('depth'), scene, camera, { range: RANGE, slices, ...options });
   set(fog);
   const pipeline = new RenderPipeline(renderer, fog);
   pipeline.outputColorTransform = false;
@@ -524,5 +524,79 @@ describe('volumetric fog', () => {
     renderer.setSize(SIZE, SIZE, false);
     expect(made).toBe(before);
     expect(centre(pixels)).toBeCloseTo(Math.exp(-0.05 * 20), 3);
+  });
+
+  describe('with hooks', () => {
+    /** Channel `c` of pixel `(x, y)`. */
+    const channel = (pixels: Float32Array, x: number, y: number, c: number) => pixels[(y * SIZE + x) * 4 + c]!;
+
+    it('takes its density from densityAt, given its own', async () => {
+      const renderer = await makeRenderer(await NoctilLighting.create());
+      const { scene, camera } = room(20, false);
+      const pixels = await render(renderer, scene, camera, (fog) => (fog.density.value = 0.02), { options: { densityAt: (_p, own) => own.add(0.03) } });
+      expect(centre(pixels)).toBeCloseTo(Math.exp(-0.05 * 20), 3);
+    });
+
+    it('is drawn from densityAt alone, with no density of its own', async () => {
+      const renderer = await makeRenderer(await NoctilLighting.create());
+      const { scene, camera } = room(20, false);
+      const pixels = await render(renderer, scene, camera, (fog) => (fog.density.value = 0), { options: { densityAt: () => float(0.05) } });
+      expect(centre(pixels)).toBeCloseTo(Math.exp(-0.05 * 20), 3);
+    });
+
+    it('thickens only where densityAt says', async () => {
+      const renderer = await makeRenderer(await NoctilLighting.create());
+      const { scene, camera } = room(20, false);
+      // Fog on the left of the camera only: rays to the left half cross it, the right half stays clear.
+      const pixels = await render(renderer, scene, camera, (fog) => (fog.density.value = 0), { options: { densityAt: (p) => p.x.lessThan(0).select(float(0.08), float(0)) } });
+      expect(at(pixels, 16, 64)).toBeLessThan(Math.exp(-0.08 * 20) + 0.01);
+      expect(at(pixels, SIZE - 17, 64)).toBeCloseTo(1, 3);
+    });
+
+    it('with an albedoAt the same everywhere, scatters as albedo does', async () => {
+      const renderer = await makeRenderer(await NoctilLighting.create());
+      const albedo = [0.6, 0.3, 0.1];
+      const scene = new Scene();
+      const wall = new Mesh(new PlaneGeometry(400, 400), new MeshBasicMaterial({ color: 0x000000 }));
+      wall.position.z = -20;
+      scene.add(wall);
+      const camera = new PerspectiveCamera(60, 1, 0.1, 200);
+      const ambient = (fog: VolumetricFogNode) => {
+        fog.density.value = 0.05;
+        fog.ambient.value.setRGB(1, 1, 1);
+      };
+      const hooked = await render(renderer, scene, camera, ambient, { options: { albedoAt: () => vec3(albedo[0]!, albedo[1]!, albedo[2]!) } });
+      const plain = await render(renderer, scene, camera, ambient, { options: { albedo: new Color(albedo[0]!, albedo[1]!, albedo[2]!) } });
+      for (let c = 0; c < 3; c++) {
+        const expected = albedo[c]! * (1 - Math.exp(-0.05 * 20));
+        expect(Math.abs(channel(hooked, 64, 64, c) - expected)).toBeLessThan(0.0015);
+        expect(Math.abs(channel(hooked, 64, 64, c) - channel(plain, 64, 64, c))).toBeLessThan(0.0015);
+      }
+    });
+
+    it('tints the light it scatters as albedoAt says, place by place', async () => {
+      const renderer = await makeRenderer(await NoctilLighting.create());
+      const scene = new Scene();
+      const wall = new Mesh(new PlaneGeometry(400, 400), new MeshBasicMaterial({ color: 0x000000 }));
+      wall.position.z = -20;
+      scene.add(wall);
+      const camera = new PerspectiveCamera(60, 1, 0.1, 200);
+      // Red on the left of the camera, blue on the right.
+      const pixels = await render(
+        renderer,
+        scene,
+        camera,
+        (fog) => {
+          fog.density.value = 0.05;
+          fog.ambient.value.setRGB(1, 1, 1);
+        },
+        { options: { albedoAt: (p) => p.x.lessThan(0).select(vec3(1, 0, 0), vec3(0, 0, 1)) } },
+      );
+      const scattered = 1 - Math.exp(-0.05 * 20);
+      expect(channel(pixels, 16, 64, 0)).toBeGreaterThan(scattered * 0.9);
+      expect(channel(pixels, 16, 64, 2)).toBeLessThan(0.002);
+      expect(channel(pixels, SIZE - 17, 64, 2)).toBeGreaterThan(scattered * 0.9);
+      expect(channel(pixels, SIZE - 17, 64, 0)).toBeLessThan(0.002);
+    });
   });
 });
