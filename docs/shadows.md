@@ -30,7 +30,10 @@ Each cube face remembers its own last draw. It updates when its moving
 casters change, rotate, change scale or travel more than a shadow texel
 relative to the light. Small translations accumulate from that last draw.
 When the last moving caster leaves a face, the cached still shadow is
-restored without rendering the face again.
+restored without rendering the face again. Noctil saves a copy of the
+still face on the first moving draw and frees it on restore or eviction.
+Resizing a slot uses only the still shadows, so moving casters leave no
+trace in the resized cache.
 
 ## Per light
 

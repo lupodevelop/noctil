@@ -209,6 +209,10 @@ class OverlayFace {
     return false;
   }
 
+  invalidate(): void {
+    this.drawn.length = 0;
+  }
+
   remember(from: Vector3): void {
     this.drawn.length = this.current.length;
     for (let i = 0; i < this.current.length; i++) {
@@ -459,8 +463,10 @@ export class OmniShadows {
 
   private readonly forget = (s: LightState, light: ShadowLight): void => {
     if (s.slot && this.slots.holds(s.id)) return;
-    if (s.seen !== this.updates) this.states.delete(light);
-    else if (s.slot) {
+    if (s.seen !== this.updates) {
+      if (s.overlaid) this.textures.discard(s.id);
+      this.states.delete(light);
+    } else if (s.slot) {
       s.slot = null;
       this.reset(s);
     }
@@ -468,6 +474,7 @@ export class OmniShadows {
 
   /** The light has no shadow in its slot: all its faces are to render. */
   private reset(s: LightState): void {
+    if (s.overlaid) this.textures.discard(s.id);
     s.todo = s.cone;
     s.ready = false;
     s.stale = 0;
@@ -512,8 +519,6 @@ export class OmniShadows {
       const previousFunction = renderer.getRenderObjectFunction();
       renderer.setClearColor(0xffffff, 1);
       this.textures.prepare(renderer);
-      // Until a caster moves, the atlas holds only still ones.
-      if (this.casters.moving.length > 0) this.textures.keepCache(renderer);
       if (this.resized.length > 0) {
         this.textures.resample(renderer, this.resized);
         this.resized = [];
@@ -555,8 +560,9 @@ export class OmniShadows {
         renderer.setRenderTarget(target);
         renderer.render(scene, this.camera);
         this.textures.store(renderer, target, slot, face, true);
-        // Storing the still face also overwrites its moving layer.
-        s.overlaid &= ~(1 << face);
+        // Reapply any moving layer over the refreshed still face. Keep
+        // its backup until overlay() sees that the last caster has left.
+        s.overlays[face]?.invalidate();
         this.drawn.faces++;
         s.todo &= ~(1 << face);
         budget--;

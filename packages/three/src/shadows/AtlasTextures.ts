@@ -11,16 +11,15 @@ export const faceSide = (slot: Slot): number => Math.floor(slot.size / 3);
 
 /**
  * The textures behind the shadow atlas. `atlas` is what the lights read.
- * Once a caster moves, a second copy keeps the still casters alone (the
- * cache), so a face can be put back as it was before moving casters were
- * drawn over it. Faces are rendered in a scratch target of their size, with
+ * Save a still face only while moving casters cover it. Its backup is
+ * keyed by the light's slot id and face, independent of atlas coordinates.
+ * Faces are rendered in a scratch target of their size, with
  * a depth buffer, and copied to their place. Each texel holds the distance
  * from the light to the nearest caster, divided by the light's range.
  */
 export class AtlasTextures {
   readonly atlas: RenderTarget;
-  private readonly size: number;
-  private cache: RenderTarget | null = null;
+  private readonly backups = new Map<number, RenderTarget>();
   private readonly scratch = new Map<number, RenderTarget>();
   /** Copies of old slots while they are resampled, by size. */
   private readonly stashes = new Map<number, RenderTarget[]>();
@@ -33,7 +32,6 @@ export class AtlasTextures {
   private readonly material = new NodeMaterial();
 
   constructor(size: number) {
-    this.size = size;
     this.atlas = this.target(size, false);
     this.material.fragmentNode = vec4(this.stashed.sample(uv().mul(this.faceSpan).add(this.faceAt)).r, 0, 0, 1);
     this.quad = new QuadMesh(this.material);
@@ -51,11 +49,16 @@ export class AtlasTextures {
     return this.cleared;
   }
 
-  /** Starts keeping the cache, from an atlas that so far holds still casters only. */
-  keepCache(renderer: Renderer): void {
-    if (this.cache) return;
-    this.cache = this.target(this.size, false);
-    renderer.copyTextureToTexture(this.atlas.texture, this.cache.texture);
+  /** Drop a slot that was evicted. Its coordinates may already belong to another light. */
+  discard(id: number): void {
+    for (let face = 0; face < 6; face++) {
+      const key = id * 6 + face;
+      const backup = this.backups.get(key);
+      if (backup) {
+        this.backups.delete(key);
+        backup.dispose();
+      }
+    }
   }
 
   /** The target to render a face `side` texels wide in. */
@@ -75,19 +78,23 @@ export class AtlasTextures {
     _source.max.set(side, side);
     place(slot, face, _target);
     renderer.copyTextureToTexture(rendered.texture, this.atlas.texture, _source, _target);
-    if (still && this.cache) renderer.copyTextureToTexture(rendered.texture, this.cache.texture, _source, _target);
+    if (still) {
+      const backup = this.backups.get(slot.id * 6 + face);
+      if (backup) renderer.copyTextureToTexture(rendered.texture, backup.texture);
+    }
   }
 
   /**
    * Fills each pair's new slot with its old one, face by face, scaled, so a
    * light whose slot changed size keeps a shadow until its faces render
    * again. Old slots are copied aside first: a new slot may lie over an old
-   * one. Reads the still casters (the cache, once kept).
+   * one. Restore the still faces before copying each old slot.
    */
   resample(renderer: Renderer, pairs: readonly { from: Slot; to: Slot }[]): void {
-    const source = (this.cache ?? this.atlas).texture;
+    const source = this.atlas.texture;
     const used = new Map<number, number>();
     const stashes = pairs.map(({ from }) => {
+      for (let face = 0; face < 6; face++) this.restore(renderer, from, face);
       const n = used.get(from.size) ?? 0;
       used.set(from.size, n + 1);
       const pool = this.stashes.get(from.size) ?? [];
@@ -113,26 +120,37 @@ export class AtlasTextures {
     });
   }
 
-  /** Puts a face of the atlas back as the cache holds it. */
+  /** Put back the still face and release its backup when the last mover leaves. */
   restore(renderer: Renderer, slot: Slot, face: number): void {
-    const side = faceSide(slot);
+    const key = slot.id * 6 + face;
+    const backup = this.backups.get(key);
+    if (!backup) return;
     place(slot, face, _target);
-    _source.min.copy(_target);
-    _source.max.set(_target.x + side, _target.y + side);
-    renderer.copyTextureToTexture(this.cache!.texture, this.atlas.texture, _source, _target);
+    renderer.copyTextureToTexture(backup.texture, this.atlas.texture, null, _target);
+    this.backups.delete(key);
+    backup.dispose();
   }
 
-  /** Copies a cached face into `scratch`, to draw over it. */
+  /** Save the still face before the first overlay, then reuse it on every redraw. */
   load(renderer: Renderer, slot: Slot, face: number, scratch: RenderTarget): void {
-    const side = faceSide(slot);
-    place(slot, face, _source.min);
-    _source.max.set(_source.min.x + side, _source.min.y + side);
-    renderer.copyTextureToTexture(this.cache!.texture, scratch.texture, _source, _target.set(0, 0));
+    const key = slot.id * 6 + face;
+    let backup = this.backups.get(key);
+    if (!backup) {
+      const side = faceSide(slot);
+      backup = this.target(side, false);
+      renderer.initRenderTarget(backup);
+      place(slot, face, _source.min);
+      _source.max.set(_source.min.x + side, _source.min.y + side);
+      renderer.copyTextureToTexture(this.atlas.texture, backup.texture, _source, _target.set(0, 0));
+      this.backups.set(key, backup);
+    }
+    renderer.copyTextureToTexture(backup.texture, scratch.texture);
   }
 
   dispose(): void {
     this.atlas.dispose();
-    this.cache?.dispose();
+    for (const backup of this.backups.values()) backup.dispose();
+    this.backups.clear();
     for (const target of this.scratch.values()) target.dispose();
     for (const pool of this.stashes.values()) for (const target of pool) target.dispose();
     this.material.dispose();

@@ -14,9 +14,8 @@ describe('quality levels', () => {
     }
   });
 
-  it('keep the shadow atlas within 16 MB on low', () => {
-    // R16F atlas plus its cache copy, two bytes a texel each.
-    expect(QUALITY_LEVELS.low.shadows.atlasSize ** 2 * 2 * 2).toBeLessThanOrEqual(16 * 2 ** 20);
+  it('keep the shadow atlas within 8 MiB on low', () => {
+    expect(QUALITY_LEVELS.low.shadows.atlasSize ** 2 * 2).toBeLessThanOrEqual(8 * 2 ** 20);
   });
 });
 

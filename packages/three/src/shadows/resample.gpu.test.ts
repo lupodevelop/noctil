@@ -45,3 +45,56 @@ describe('atlas resampling', () => {
     }
   });
 });
+
+describe('still face backups', () => {
+  const slot = { id: 1, fresh: false, x: 0, y: 0, size: 128 };
+
+  it('allocates once per covered face and releases on restore or eviction', async () => {
+    const renderer = await makeRenderer();
+    const textures = new AtlasTextures(SIZE);
+    const scratch = textures.scratchFor(faceSide(slot));
+    renderer.initRenderTarget(scratch);
+    textures.prepare(renderer);
+    renderer.setRenderTarget(null);
+    const initial = renderer.info.memory.textures;
+    textures.load(renderer, slot, 1, scratch);
+    textures.load(renderer, slot, 1, scratch);
+    expect(renderer.info.memory.textures).toBe(initial + 1);
+    textures.load(renderer, slot, 4, scratch);
+    expect(renderer.info.memory.textures).toBe(initial + 2);
+    textures.restore(renderer, slot, 1);
+    expect(renderer.info.memory.textures).toBe(initial + 1);
+    textures.discard(slot.id);
+    expect(renderer.info.memory.textures).toBe(initial);
+    textures.dispose();
+    renderer.dispose();
+  });
+
+  it('resizes the latest still shadow without baking in a moving caster', async () => {
+    const renderer = await makeRenderer();
+    const textures = new AtlasTextures(SIZE);
+    const scratch = textures.scratchFor(faceSide(slot));
+    renderer.setClearColor(0, 1);
+    textures.prepare(renderer);
+    textures.load(renderer, slot, 4, scratch);
+    for (const still of [true, false]) {
+      renderer.setClearColor(still ? 0xffffff : 0, 1);
+      renderer.setRenderTarget(scratch);
+      renderer.clear();
+      renderer.setRenderTarget(null);
+      textures.store(renderer, scratch, slot, 4, still);
+    }
+    const center = async (side: number) => {
+      const pixels = await renderer.readRenderTargetPixelsAsync(textures.atlas, 0, 0, SIZE, SIZE) as Uint16Array | Float32Array;
+      const i = Math.floor(1.5 * side);
+      const value = pixels[(i * SIZE + i) * (pixels.length / (SIZE * SIZE))]!;
+      return pixels instanceof Uint16Array ? DataUtils.fromHalfFloat(value) : value;
+    };
+    expect(await center(faceSide(slot))).toBe(0);
+    const to = { ...slot, size: 64, fresh: true };
+    textures.resample(renderer, [{ from: slot, to }]);
+    expect(await center(faceSide(to))).toBe(1);
+    textures.dispose();
+    renderer.dispose();
+  });
+});

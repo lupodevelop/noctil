@@ -7,10 +7,7 @@ export interface QualityLevel {
   shadows: Pick<OmniShadowOptions, 'atlasSize' | 'maxSlot' | 'facesPerFrame' | 'movingFacesPerFrame'>;
 }
 
-/**
- * What each level sets. The shadow atlas is R16F and keeps a cache copy as
- * large: 16 MB in all at 2048, 64 MB at 4096.
- */
+/** The R16F atlas uses 8 MiB at 2048 and 32 MiB at 4096, plus backups for covered faces. */
 export const QUALITY_LEVELS: Readonly<Record<Quality, QualityLevel>> = {
   low: { maxLights: 256, shadows: { atlasSize: 2048, maxSlot: 512, facesPerFrame: 4, movingFacesPerFrame: 8 } },
   medium: { maxLights: 512, shadows: { atlasSize: 4096, maxSlot: 512, facesPerFrame: 8, movingFacesPerFrame: 16 } },

@@ -7,10 +7,15 @@
 | | `low` | `medium` | `high` (default) |
 |---|---|---|---|
 | `maxLights` | 256 | 512 | 1024 |
-| shadow atlas | 2048² (16 MB) | 4096² (64 MB) | 4096² (64 MB) |
+| shadow atlas | 2048² (8 MiB) | 4096² (32 MiB) | 4096² (32 MiB) |
 | largest shadow slot | 512 | 512 | 1024 |
 | shadow faces per frame | 4 | 8 | 12 |
 | moving-caster faces per frame | 8 | 16 | 24 |
+
+The atlas figures cover the R16F texture alone. While moving casters
+cover a face, its still shadow takes another `2 × floor(slotSize / 3)²`
+bytes. A 512 slot needs about 56 KiB per covered face. Scratch targets
+and temporary copies used to resize slots are separate.
 
 `quality: 'auto'` picks once, at creation: `low` on phones and tablets,
 `medium` on desktops with four cores or 4 GB of memory at most, `high`
