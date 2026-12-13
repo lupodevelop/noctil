@@ -19,8 +19,8 @@ export interface DepthBins {
 
 /**
  * Sorts lights by view depth and bins them, in the Rust core. Lights whose
- * bounding sphere is out of a perspective camera's view are left out of
- * every result. Other cameras keep every light.
+ * sphere or finite spot cone misses the perspective view are left out
+ * before ranking. Other cameras keep every light.
  *
  * Lights are packed straight into WebAssembly memory and the results are
  * views on that memory, valid until a call into the core may grow it:

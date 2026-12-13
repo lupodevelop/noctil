@@ -286,3 +286,23 @@ proptest! {
         }
     }
 }
+
+#[test]
+fn offscreen_cones_do_not_spend_the_light_limit() {
+    let proj = perspective(1., 1., 0.1, 100., [0.; 2]);
+    let mut spot = point_light([4., 0., -5.], 10.);
+    spot[4] = 1000.;
+    spot[9] = -1.;
+    spot[11] = 0.05_f32.cos();
+    let point = point_light([0., 0., -5.], 1.);
+    let mut z = ZBinner::new(16);
+    z.set_limit(1);
+    // The sphere crosses the right plane but the narrow beam points up.
+    z.update_visible(&[spot, point].concat(), &IDENTITY, &proj, 0.1, 100.);
+    assert_eq!(z.order(), &[1]);
+    // Aim through the view from the same offscreen position.
+    spot[8] = 1.;
+    spot[9] = 0.;
+    z.update_visible(&[spot, point].concat(), &IDENTITY, &proj, 0.1, 100.);
+    assert_eq!(z.order(), &[0]);
+}

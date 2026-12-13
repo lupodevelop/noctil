@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PerspectiveCamera, PointLight, SpotLight, Vector3 } from 'three/webgpu';
+import { OrthographicCamera, PerspectiveCamera, PointLight, SpotLight, Vector3 } from 'three/webgpu';
 import { DepthBinner } from './DepthBinner.js';
 import { GpuBinner } from './GpuBinner.js';
 import { loadWasm } from '../wasm.js';
@@ -91,6 +91,46 @@ describe('lights binned on the GPU', () => {
 });
 
 describe('the GPU binner', () => {
+  it('reserves the budget for visible lights when a bright spot points offscreen', async () => {
+    await loadWasm();
+    const renderer = await makeRenderer();
+    const camera = new PerspectiveCamera(60, 1, 0.1, 100);
+    camera.updateMatrixWorld();
+    const field = new LightField(2);
+    field.set(0, { position: [4, 0, -5], distance: 10, intensity: 1000 });
+    field.set(1, { position: [0, 0, -5], distance: 1 });
+    const gpu = new GpuBinner(2, 32, 12);
+    const cpu = new DepthBinner(32);
+    for (const [x, y, expected] of [[0, -1, 1], [1, 0, 0]] as const) {
+      field.data.set([x, y, 0, Math.cos(0.05)], 8);
+      const { kept, isKept } = await keep(gpu, renderer, camera, field, 1);
+      expect(kept.size).toBe(1);
+      expect(isKept(1)).toBe(expected === 1);
+      expect([...cpu.update([], camera, [field], 2, 0, 1).order]).toEqual([expected]);
+    }
+    cpu.dispose();
+    gpu.dispose();
+    renderer.dispose();
+  });
+
+  it('skips perspective planes for lights near an orthographic camera', async () => {
+    await loadWasm();
+    const renderer = await makeRenderer();
+    const camera = new OrthographicCamera(-10, 10, 10, -10, 0.1, 100);
+    camera.updateMatrixWorld();
+    const field = new LightField(2);
+    field.set(0, { position: [8, 0, -0.5], distance: 0.1 });
+    field.set(1, { position: [8, 0, -0.5], distance: 2 });
+    field.data.set([0, -1, 0, Math.cos(0.05)], 24);
+    const gpu = new GpuBinner(2, 32, 12);
+    (gpu.input.array as Float32Array).set(field.data);
+    gpu.update(renderer, camera, field.count);
+    const count = new Uint32Array(await renderer.getArrayBufferAsync(gpu.visible));
+    expect(count[0]).toBe(2);
+    gpu.dispose();
+    renderer.dispose();
+  });
+
   it('sets aside the lights the camera cannot see, and covers every bin each light reaches', async () => {
     await loadWasm();
     const renderer = await makeRenderer();

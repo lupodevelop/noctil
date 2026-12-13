@@ -67,7 +67,10 @@ budget.update(frameMs);
 The limit starts at the ceiling. Sustained overruns lower it in up to
 eight steps. Each change takes up to twelve frames. After a run of calm
 frames, the controller tries a higher limit again. The binner keeps the
-most important lights in view.
+most important lights in view. With a perspective camera, a finite
+spotlight whose beam misses the screen can be skipped before ranking,
+even when its bounding sphere overlaps the view. IES lights keep their
+full spherical reach.
 The target count, `lighting.lightLimit`, also respects the active quality
 level. Lights handled by Three.js are outside this budget.
 

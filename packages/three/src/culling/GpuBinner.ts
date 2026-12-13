@@ -30,7 +30,7 @@ import {
 import type { LightField } from '../lighting/LightField.js';
 import { FLOATS_PER_LIGHT } from '../lighting/pack.js';
 import type { TslNode } from '../lighting/tsl.js';
-import { UNBOUNDED_RADIUS, depthBin, projectionTerms, sphereTouchesRect } from './bounds.js';
+import { UNBOUNDED_RADIUS, coneTouchesRect, depthBin, hasCone, projectionTerms, sphereTouchesRect } from './bounds.js';
 
 const pick = select as unknown as (c: TslNode, a: TslNode, b: TslNode) => TslNode;
 
@@ -188,7 +188,9 @@ export class GpuBinner {
         const unbounded = r.greaterThan(UNBOUNDED_RADIUS);
         const centre: TslNode = view.mul(vec4(sphere.xyz, 1)).xyz.toVar();
         const depth = centre.z.negate();
-        // The whole screen as one tile.
+        // Only perspective side planes pass through the eye. Other cameras
+        // keep the lights as in the CPU binner and the tile pass.
+        const perspective: TslNode = proj.element(3).element(3).equal(0);
         const inView = depth
           .add(r)
           .greaterThanEqual(near)
@@ -197,7 +199,17 @@ export class GpuBinner {
         const lit = b.x.notEqual(0).or(b.y.notEqual(0)).or(b.z.notEqual(0));
         const lo = pick(unbounded, near, max(depth.sub(r), near));
         const hi = pick(unbounded, far, min(depth.add(r), far));
-        const visible = lit.and(unbounded.or(inView));
+        const visible: TslNode = lit.and(perspective.not().or(unbounded).or(inView)).toVar();
+        // Reject offscreen beams before they can displace visible lights.
+        // Use the same cone markers as the tile pass, including edge fades.
+        const spot: TslNode = lights.element(i.mul(4).add(2));
+        const cone = hasCone(spot, lights.element(i.mul(4).add(3)).w).and(b.w.greaterThanEqual(0));
+        If(visible.and(perspective).and(unbounded.not()).and(cone), () => {
+          const light: TslNode = lights.element(i.mul(4));
+          const apex = view.mul(vec4(light.xyz, 1)).xyz;
+          const direction = view.mul(vec4(spot.xyz, 0)).xyz;
+          visible.assign(coneTouchesRect(projectionTerms(proj), vec4(apex, light.w), vec4(direction, spot.w), -1, 1, -1, 1));
+        });
 
         const luminance: TslNode = dot(b.xyz, vec3(0.2126, 0.7152, 0.0722));
         const cover = r.div(max(length(centre), r));

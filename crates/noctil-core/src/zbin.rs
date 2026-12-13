@@ -88,7 +88,8 @@ impl ZBinner {
     /// Sorts and bins the lights whose bounding sphere reaches the view
     /// frustum of the perspective projection `proj` between `near` and
     /// `far`, and that give some light: one switched off, its colour black,
-    /// is left out like those out of view.
+    /// is left out like those out of view. Finite spot lights also have
+    /// to reach the screen with their cone before taking a budget slot.
     pub fn update_visible(
         &mut self,
         lights: &[f32],
@@ -115,7 +116,7 @@ impl ZBinner {
         self.unsorted_ranges.clear();
         self.unsorted_spheres.clear();
         self.order.clear();
-        let frustum = proj.map(|proj| Frustum::new(proj, near, far));
+        let frustum = proj.map(|proj| (proj, Frustum::new(proj, near, far)));
         for (i, light) in lights.as_chunks::<FLOATS_PER_LIGHT>().0.iter().enumerate() {
             let s = bounding_sphere(light);
             let center = transform_point(view, s.center);
@@ -123,10 +124,9 @@ impl ZBinner {
             self.unsorted_ranges
                 .push([depth - s.radius, depth + s.radius]);
             let lit = light[4] != 0.0 || light[5] != 0.0 || light[6] != 0.0;
-            if frustum
-                .as_ref()
-                .is_none_or(|f| lit && f.reaches(center, s.radius))
-            {
+            if frustum.as_ref().is_none_or(|(proj, f)| {
+                lit && f.reaches(center, s.radius) && crate::tiles::cone_in_view(light, view, proj)
+            }) {
                 self.order.push(i as u32);
             }
             self.unsorted_spheres.push(s);

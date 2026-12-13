@@ -1,7 +1,7 @@
 import { Matrix4, StorageInstancedBufferAttribute, Vector2, type Camera, type Renderer } from 'three/webgpu';
-import { Break, Fn, If, Loop, clamp, dot, float, instanceIndex, int, length, max, min, select, sqrt, storage, uint, uniform, vec3, vec4 } from 'three/tsl';
+import { Break, Fn, If, Loop, float, instanceIndex, int, min, storage, uint, uniform, vec4 } from 'three/tsl';
 import type { TslNode } from '../lighting/tsl.js';
-import { UNBOUNDED_RADIUS, projectionTerms, sphereTouchesRect } from './bounds.js';
+import { UNBOUNDED_RADIUS, coneTouchesRect, hasCone, projectionTerms, sphereTouchesRect } from './bounds.js';
 
 /**
  * One bit per light for every screen tile, set by a compute pass when the
@@ -116,7 +116,6 @@ export class TileMasks {
       const y1 = float(1).sub(float(ty).mul(tileSize).div(viewport.y).mul(2));
       const y0 = float(1).sub(float(ty.add(1)).mul(tileSize).div(viewport.y).mul(2));
       const terms = projectionTerms(proj);
-      const { p0, p5, p8, p9 } = terms;
       const flat: TslNode = proj.element(3).element(3).notEqual(0);
 
       const mask: TslNode = uint(0).toVar();
@@ -138,28 +137,10 @@ export class TileMasks {
         // light (its aspect) keeps its normal in the spot slot, and an IES
         // spot light (its profile layer) lights every way.
         const spot: TslNode = lights.element(k.mul(4).add(2));
-        const scale: TslNode = length(spot.xyz);
-        const cone = scale.greaterThan(0).and(lights.element(k.mul(4).add(3)).w.lessThanEqual(0));
+        const cone = hasCone(spot, lights.element(k.mul(4).add(3)).w);
         If(reached.and(cone).and(r.lessThanEqual(UNBOUNDED_RADIUS)).and(flat.not()), () => {
           const light: TslNode = lights.element(k.mul(4));
-          // The packed direction points from the target to the light.
-          const axis = spot.xyz.div(scale).negate();
-          const cos: TslNode = clamp(spot.w.div(scale), 0, 1);
-          const sin = sqrt(float(1).sub(cos.mul(cos)));
-          const inside = (n: TslNode) => {
-            const len = length(n);
-            const along: TslNode = dot(n, axis);
-            const most = select(along.greaterThanEqual(cos.mul(len)), len, along.mul(cos).add(sqrt(max(len.mul(len).sub(along.mul(along)), 0)).mul(sin)));
-            const at: TslNode = dot(n, light.xyz);
-            return max(at, at.add(light.w.mul(most))).greaterThanEqual(0);
-          };
-          reached.assign(
-            inside(vec3(0, 0, -1))
-              .and(inside(vec3(p0, 0, p8.add(x0))))
-              .and(inside(vec3(p0, 0, p8.add(x1)).negate()))
-              .and(inside(vec3(0, p5, p9.add(y0))))
-              .and(inside(vec3(0, p5, p9.add(y1)).negate())),
-          );
+          reached.assign(coneTouchesRect(terms, light, spot, x0, x1, y0, y1));
         });
         If(reached, () => {
           mask.assign(mask.bitOr(uint(1).shiftLeft(uint(i))));

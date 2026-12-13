@@ -1,7 +1,7 @@
 //! Screen-tile tests of view-space volumes, the reference for the GPU tile
 //! pass.
 
-use crate::{FLOATS_PER_LIGHT, transform_point};
+use crate::{FLOATS_PER_LIGHT, transform_dir, transform_point};
 
 /// Screen tiles of `tile` pixels. The last row and column may be partial.
 #[derive(Clone, Copy, Debug)]
@@ -116,6 +116,32 @@ struct Cone {
 }
 
 impl Cone {
+    // Tile masks receive camera-space lights. Before sorting, only transform
+    // finite spot lights that passed the sphere test.
+    fn from_light(light: &[f32], view: Option<&[f32; 16]>) -> Option<Self> {
+        if light[3] <= 0.0 || light[15] > 0.0 || light[7] < 0.0 {
+            return None;
+        }
+        let mut c = [light[8], light[9], light[10]];
+        if c == [0.0; 3] {
+            return None;
+        }
+        let mut apex = [light[0], light[1], light[2]];
+        if let Some(view) = view {
+            apex = transform_point(view, apex);
+            c = transform_dir(view, c);
+        }
+        let scale = (c[0] * c[0] + c[1] * c[1] + c[2] * c[2]).sqrt();
+        let cos = (light[11] / scale).clamp(0.0, 1.0);
+        Some(Self {
+            apex,
+            axis: c.map(|v| -v / scale),
+            cos,
+            sin: (1.0 - cos * cos).sqrt(),
+            range: light[3],
+        })
+    }
+
     /// Whether the cone is not entirely outside the plane through the eye
     /// with inward normal `n`.
     fn reaches(&self, n: [f32; 3]) -> bool {
@@ -139,6 +165,15 @@ impl Cone {
     fn in_row(&self, proj: &[f32; 16], y0: f32, y1: f32) -> bool {
         self.reaches([0.0, proj[5], proj[9] + y0]) && self.reaches([0.0, -proj[5], -(proj[9] + y1)])
     }
+}
+
+/// Apply the tile cone test to the whole screen before ranking lights.
+pub(crate) fn cone_in_view(light: &[f32], view: &[f32; 16], proj: &[f32; 16]) -> bool {
+    Cone::from_light(light, Some(view)).is_none_or(|cone| {
+        cone.reaches([0.0, 0.0, -1.0])
+            && cone.in_column(proj, -1.0, 1.0)
+            && cone.in_row(proj, -1.0, 1.0)
+    })
 }
 
 /// Tile masks of the sorted lights, set as the GPU tile pass sets them, into
@@ -188,18 +223,7 @@ pub fn light_masks(
             continue;
         }
         let light = &view_lights[k * FLOATS_PER_LIGHT..][..FLOATS_PER_LIGHT];
-        let c = [light[8], light[9], light[10]];
-        let scale = (c[0] * c[0] + c[1] * c[1] + c[2] * c[2]).sqrt();
-        let cone = (scale > 0.0 && light[15] <= 0.0).then(|| {
-            let cos = (light[11] / scale).clamp(0.0, 1.0);
-            Cone {
-                apex: [light[0], light[1], light[2]],
-                axis: [-c[0] / scale, -c[1] / scale, -c[2] / scale],
-                cos,
-                sin: (1.0 - cos * cos).sqrt(),
-                range: light[3],
-            }
-        });
+        let cone = Cone::from_light(light, None);
         if cone
             .as_ref()
             .is_some_and(|cone| !cone.reaches([0.0, 0.0, -1.0]))

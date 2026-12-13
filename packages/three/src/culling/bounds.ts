@@ -1,4 +1,4 @@
-import { clamp, floor, int, sqrt } from 'three/tsl';
+import { clamp, dot, float, floor, int, length, max, select, sqrt, vec3 } from 'three/tsl';
 import type { TslNode } from '../lighting/tsl.js';
 
 /** Above this radius a light reaches every tile. Avoids infinities on the GPU. */
@@ -41,6 +41,40 @@ export function sphereTouchesRect(
     .and(reaches(p0, p8.add(x1), p0.mul(c.x).add(p8.add(x1).mul(c.z)).negate()))
     .and(reaches(p5, p9.add(y0), p5.mul(c.y).add(p9.add(y0).mul(c.z))))
     .and(reaches(p5, p9.add(y1), p5.mul(c.y).add(p9.add(y1).mul(c.z)).negate()));
+}
+
+/** Points have no axis. Positive tags identify rectangles and IES profiles. */
+export function hasCone(spot: TslNode, tag: TslNode): TslNode {
+  return length(spot.xyz).greaterThan(0).and(tag.lessThanEqual(0));
+}
+
+/** Test the spot cone against the same planes for a tile or the whole screen. */
+export function coneTouchesRect(
+  { p0, p5, p8, p9 }: ReturnType<typeof projectionTerms>,
+  light: TslNode,
+  spot: TslNode,
+  x0: TslNode,
+  x1: TslNode,
+  y0: TslNode,
+  y1: TslNode,
+): TslNode {
+  // The packed direction points from the target to the light.
+  const scale = length(spot.xyz);
+  const axis = spot.xyz.div(scale).negate();
+  const cos: TslNode = clamp(spot.w.div(scale), 0, 1);
+  const sin = sqrt(float(1).sub(cos.mul(cos)));
+  const inside = (n: TslNode) => {
+    const len = length(n);
+    const along: TslNode = dot(n, axis);
+    const most = select(along.greaterThanEqual(cos.mul(len)), len, along.mul(cos).add(sqrt(max(len.mul(len).sub(along.mul(along)), 0)).mul(sin)));
+    const at: TslNode = dot(n, light.xyz);
+    return max(at, at.add(light.w.mul(most))).greaterThanEqual(0);
+  };
+  return inside(vec3(0, 0, -1))
+    .and(inside(vec3(p0, 0, p8.add(x0))))
+    .and(inside(vec3(p0, 0, p8.add(x1)).negate()))
+    .and(inside(vec3(0, p5, p9.add(y0))))
+    .and(inside(vec3(0, p5, p9.add(y1)).negate()));
 }
 
 /** The uniform view-depth bin `depth` falls in between `near` and `far`, clamped to `[0, bins)`, as an int node. */
