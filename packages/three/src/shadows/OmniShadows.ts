@@ -78,6 +78,8 @@ export const OMNI_SHADOW_DEFAULTS: OmniShadowOptions = {
 export interface ShadowUsage {
   shadows: number;
   used: number;
+  /** R16F shadow textures in bytes, excluding depth buffers and driver overhead. */
+  r16fBytes: number;
   /** Cube faces rendered by the last update. */
   faces: number;
   /** Faces drawn over with moving casters by the last update. */
@@ -367,6 +369,7 @@ export class OmniShadows {
     return {
       shadows,
       used: texels / this.options.atlasSize ** 2,
+      r16fBytes: this.textures.r16fBytes,
       faces: this.drawn.faces,
       overlays: this.drawn.overlays,
       moving: this.casters.moving.length,

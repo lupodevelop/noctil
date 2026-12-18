@@ -72,3 +72,11 @@ NoctilLighting.create({ shadows: { facesPerFrame: 12, temporal: true } });
 - The shadows follow one scene: when a renderer draws several each frame,
   give shadow-casting lights to one of them only.
 - On the WebGL 2 backend lights that cast a shadow stay with Three.js.
+
+## Texture memory
+
+`lighting.shadowUsage()?.r16fBytes` estimates the bytes in the R16F atlas,
+backups of covered faces, scratch targets and retained resize copies.
+Divide by `1024 ** 2` for MiB. This counts texture dimensions even before
+allocation and excludes depth buffers, padding and driver overhead.
+It works independently of `lighting.diagnostics`.

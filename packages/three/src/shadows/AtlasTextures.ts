@@ -147,6 +147,15 @@ export class AtlasTextures {
     renderer.copyTextureToTexture(backup.texture, scratch.texture);
   }
 
+  /** Logical R16F storage, including retained scratch targets and resize copies. */
+  get r16fBytes(): number {
+    let texels = this.atlas.width ** 2;
+    for (const backup of this.backups.values()) texels += backup.width ** 2;
+    for (const side of this.scratch.keys()) texels += side ** 2;
+    for (const [size, pool] of this.stashes) texels += size ** 2 * pool.length;
+    return texels * 2;
+  }
+
   dispose(): void {
     this.atlas.dispose();
     for (const backup of this.backups.values()) backup.dispose();

@@ -57,15 +57,20 @@ describe('still face backups', () => {
     textures.prepare(renderer);
     renderer.setRenderTarget(null);
     const initial = renderer.info.memory.textures;
+    const faceBytes = 2 * faceSide(slot) ** 2;
+    const baseBytes = 2 * SIZE ** 2 + faceBytes;
+    expect(textures.r16fBytes).toBe(baseBytes);
     textures.load(renderer, slot, 1, scratch);
     textures.load(renderer, slot, 1, scratch);
     expect(renderer.info.memory.textures).toBe(initial + 1);
     textures.load(renderer, slot, 4, scratch);
     expect(renderer.info.memory.textures).toBe(initial + 2);
+    expect(textures.r16fBytes).toBe(baseBytes + 2 * faceBytes);
     textures.restore(renderer, slot, 1);
     expect(renderer.info.memory.textures).toBe(initial + 1);
     textures.discard(slot.id);
     expect(renderer.info.memory.textures).toBe(initial);
+    expect(textures.r16fBytes).toBe(baseBytes);
     textures.dispose();
     renderer.dispose();
   });
@@ -94,6 +99,7 @@ describe('still face backups', () => {
     const to = { ...slot, size: 64, fresh: true };
     textures.resample(renderer, [{ from: slot, to }]);
     expect(await center(faceSide(to))).toBe(1);
+    expect(textures.r16fBytes).toBe(2 * (SIZE ** 2 + slot.size ** 2 + faceSide(slot) ** 2 + faceSide(to) ** 2));
     textures.dispose();
     renderer.dispose();
   });
