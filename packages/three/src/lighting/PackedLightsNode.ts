@@ -1,3 +1,5 @@
+import type { LightField } from './LightField.js';
+import type { LightDiagnostics, LightUsage } from './LightUsage.js';
 import { LightsNode, NodeUpdateType, PointLight, PointLightNode, RectAreaLight, RectAreaLightNode, SpotLight, SpotLightNode, type Light, type NodeBuilder, type Texture } from 'three/webgpu';
 import { texture } from 'three/tsl';
 import { recordBundlesAgain } from '../scene/bundleStatic.js';
@@ -21,6 +23,7 @@ const NONE: readonly never[] = [];
  * every light is, unless the node `runsOnWebGL`.
  */
 export abstract class PackedLightsNode extends LightsNode {
+  diagnostics?: LightDiagnostics;
   readonly capacity: number;
   /** The lights the node shades. Empty between renders. */
   protected handled: readonly PackableLight[] = [];
@@ -42,6 +45,29 @@ export abstract class PackedLightsNode extends LightsNode {
     this.capacity = capacity;
     this.omniShadows = omniShadows;
     this.updateBeforeType = NodeUpdateType.RENDER;
+  }
+
+  protected recordUsage(
+    binning: LightUsage['binning'],
+    fields: readonly LightField[],
+    unbounded: number,
+    candidates: number | null,
+    kept: number | null,
+  ): void {
+    if (!this.diagnostics?.enabled) return;
+    let total = this.handled.length;
+    for (const field of fields) total += field.count;
+    const handled = Math.min(total, this.capacity);
+    this.diagnostics.last = {
+      binning,
+      handled,
+      three: this.builtin.length,
+      fieldOverflow: total - handled,
+      unbounded,
+      culled: candidates === null ? null : handled - candidates,
+      budgetDropped: candidates === null || kept === null ? null : candidates - kept,
+      kept,
+    };
   }
 
   override setLights(lights: Light[]): this {

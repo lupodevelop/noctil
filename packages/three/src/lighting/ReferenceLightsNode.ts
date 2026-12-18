@@ -1,3 +1,4 @@
+import { countUnbounded } from './LightUsage.js';
 import type { NodeBuilder, NodeFrame, Renderer } from 'three/webgpu';
 import { Fn, Loop, int, renderGroup, uniform } from 'three/tsl';
 import type { LightField } from './LightField.js';
@@ -41,7 +42,8 @@ export class ReferenceLightsNode extends PackedLightsNode {
     const { data } = this.data;
     packLights(this.handled, data, this.layerOf);
     let count = this.handled.length;
-    for (const field of this.fields()) {
+    const fields = this.fields();
+    for (const field of fields) {
       const n = Math.min(field.count, this.capacity - count);
       data.set(field.data.subarray(0, n * FLOATS_PER_LIGHT), count * FLOATS_PER_LIGHT);
       count += n;
@@ -49,6 +51,9 @@ export class ReferenceLightsNode extends PackedLightsNode {
     limitReach(data, count, this.cutoff, this.edgeFade);
     this.data.upload(frame.renderer as Renderer);
     this.count.value = count;
+    if (this.diagnostics?.enabled) {
+      this.recordUsage('reference', fields, countUnbounded(data, count), count, count);
+    }
     return undefined;
   }
 

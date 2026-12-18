@@ -95,3 +95,37 @@ free. The default, `auto`, takes it above 8192 `maxLights`.
 `lighting.debug = 'lights'` paints each pixel by the number of lights it
 walks, which is what it costs: black for none, then blue, cyan, green,
 yellow, red, and white at 64 or more. `null` lights the scene again.
+
+## Light counts
+
+Enable diagnostics before rendering and read the last lighting update
+afterwards. Counting unbounded lights scans the packed ranges, so leave
+diagnostics off when you do not need them.
+
+```ts
+lighting.diagnostics = true;
+renderer.render(scene, camera);
+const usage = lighting.lightUsage();
+if (usage) console.table(usage);
+lighting.diagnostics = false;
+```
+
+`lightUsage()` returns a snapshot, or `null` before the first update,
+when disabled or after disposal. With multiple views it describes the
+last lighting update, excluding internal probe captures.
+
+| Field | What it counts |
+|---|---|
+| `handled` | Light objects and field entries accepted by noctil before culling |
+| `three` | Objects left to Three.js, including overflow and unsupported lights |
+| `fieldOverflow` | Field entries beyond `maxLights` that receive no lighting pass |
+| `unbounded` | Accepted lights with unlimited range after cutoff |
+| `culled` | Lights removed before ranking, including dark and offscreen lights |
+| `budgetDropped` | Remaining candidates omitted after the light limit and fades |
+| `kept` | Lights retained for shading, including those still fading out |
+
+The `binning` field reports the actual path. On `cpu`, including WebGL 2,
+`handled = culled + budgetDropped + kept`. On `gpu` these three selection
+counts are `null` to avoid reading back GPU buffers. In `reference` mode
+all handled lights are kept. A high `unbounded` count is a reason to check
+light distances and [cutoff](#range-and-cutoff).

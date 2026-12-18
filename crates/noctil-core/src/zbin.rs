@@ -30,6 +30,7 @@ pub struct ZBinner {
     keys: Vec<u64>,
     view_lights: Vec<f32>,
     spheres: Vec<[f32; 4]>,
+    candidates: usize,
     limit: usize,
     /// Importance of each input light, filled only when over the limit.
     importance: Vec<f32>,
@@ -54,6 +55,7 @@ impl ZBinner {
             keys: Vec::new(),
             view_lights: Vec::new(),
             spheres: Vec::new(),
+            candidates: 0,
             limit: usize::MAX,
             importance: Vec::new(),
             was_kept: Vec::new(),
@@ -131,7 +133,8 @@ impl ZBinner {
             }
             self.unsorted_spheres.push(s);
         }
-        if self.order.len() > self.limit {
+        self.candidates = self.order.len();
+        if self.candidates > self.limit {
             self.keep_most_important(lights, view);
         } else {
             self.was_kept.clear();
@@ -257,6 +260,11 @@ impl ZBinner {
         for &i in &self.order[..limit] {
             self.was_kept[i as usize] = true;
         }
+    }
+
+    /// Lights that passed culling, before the budget and fades.
+    pub fn candidates(&self) -> usize {
+        self.candidates
     }
 
     pub fn bins(&self) -> &[[u32; 2]] {

@@ -6,6 +6,7 @@ export { QUALITY_LEVELS, QUALITY_ORDER, pickQuality } from './quality.js';
 export type { DeviceHints, Quality, QualityLevel } from './quality.js';
 export { LightField } from './lighting/LightField.js';
 export type { FieldLight } from './lighting/LightField.js';
+export type { LightUsage } from './lighting/LightUsage.js';
 export type { ShadowUsage } from './shadows/OmniShadows.js';
 export type { LightShadowSettings } from './shadows/lightSettings.js';
 export { SHADOW_LAYER } from './shadows/shadowLayer.js';

@@ -1,3 +1,4 @@
+import { countUnbounded } from './LightUsage.js';
 import {
   StorageInstancedBufferAttribute,
   Vector2,
@@ -370,7 +371,11 @@ export class TiledLightsNode extends PackedLightsNode {
    */
   private binOnCpu(binner: DepthBinner, renderer: Renderer, camera: PerspectiveCamera, ready: ReadonlyMap<ShadowLight, OmniShadow> | undefined, capturing: boolean): number {
     binner.layerOf = this.layerOf;
-    const { count, viewLights, spheres, bins, order } = binner.update(this.handled, camera, this.options.fields?.() ?? [], this.capacity, this.options.cutoff, this.options.room?.(), this.options.edgeFade, this.options.fadeFrames?.());
+    const fields = this.options.fields?.() ?? [];
+    const { count, viewLights, spheres, bins, order } = binner.update(this.handled, camera, fields, this.capacity, this.options.cutoff, this.options.room?.(), this.options.edgeFade, this.options.fadeFrames?.());
+    if (!capturing && this.diagnostics?.enabled) {
+      this.recordUsage('cpu', fields, binner.unbounded, binner.candidates, count);
+    }
     if (ready) {
       // A light whose shadow is not ready yet is drawn unshadowed. A capture
       // sees it fully hidden instead, so probes do not take its light
@@ -421,9 +426,13 @@ export class TiledLightsNode extends PackedLightsNode {
     });
     limitReach(input, count, this.options.cutoff ?? 0, this.options.edgeFade);
     const uploaded = count;
+    const stats = !capturing && this.diagnostics?.enabled ? this.diagnostics : null;
+    let unbounded = stats ? countUnbounded(input, uploaded) : 0;
     fields.forEach((field, i) => {
       if (!field.motion) return;
       gpu.moveField(renderer, field, count, taken[i]!);
+      // Motion changes positions only, and these fields bypass cutoff.
+      if (stats) unbounded += countUnbounded(field.data, taken[i]!);
       count += taken[i]!;
     });
     // Shadow records go up for the light objects, and over those of objects
@@ -443,6 +452,7 @@ export class TiledLightsNode extends PackedLightsNode {
     gpu.fadeFrames = this.options.fadeFrames?.() ?? 0;
     gpu.limit = this.options.room?.() ?? Infinity;
     gpu.update(renderer, camera, count, records, uploaded);
+    if (stats) this.recordUsage('gpu', fields, unbounded, null, null);
     return count;
   }
 
@@ -475,7 +485,11 @@ export class TiledLightsNode extends PackedLightsNode {
     this.fitWebGL();
     gl = this.gl!;
     gl.binner.layerOf = this.layerOf;
-    const { count, viewLights, bins } = gl.binner.update(this.handled, camera, this.options.fields?.() ?? [], this.capacity, this.options.cutoff, this.options.room?.(), this.options.edgeFade, this.options.fadeFrames?.());
+    const fields = this.options.fields?.() ?? [];
+    const { count, viewLights, bins } = gl.binner.update(this.handled, camera, fields, this.capacity, this.options.cutoff, this.options.room?.(), this.options.edgeFade, this.options.fadeFrames?.());
+    if (this.diagnostics?.enabled) {
+      this.recordUsage('cpu', fields, gl.binner.unbounded, gl.binner.candidates, count);
+    }
     gl.lights.data.set(viewLights);
     gl.bins.data.set(bins);
     // The core packs ceil(count / 32) words a tile, the shaders stride by

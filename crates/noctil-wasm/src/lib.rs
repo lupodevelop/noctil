@@ -118,6 +118,23 @@ impl LightCuller {
         self.zbinner.order().as_ptr()
     }
 
+    /// Lights that passed culling, before the budget and fades.
+    #[wasm_bindgen(js_name = candidateCount)]
+    pub fn candidate_count(&self) -> usize {
+        self.zbinner.candidates()
+    }
+
+    /// Count unbounded inputs after cutoff only when diagnostics are enabled.
+    #[wasm_bindgen(js_name = unboundedCount)]
+    pub fn unbounded_count(&self) -> usize {
+        self.input
+            .as_chunks::<FLOATS_PER_LIGHT>()
+            .0
+            .iter()
+            .filter(|light| light[3] <= 0.0)
+            .count()
+    }
+
     /// Lights in the results of the last `update`.
     #[wasm_bindgen(js_name = lightCount)]
     pub fn light_count(&self) -> usize {

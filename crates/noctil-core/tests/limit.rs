@@ -37,6 +37,21 @@ fn run(z: &mut ZBinner, lights: &[[f32; FLOATS_PER_LIGHT]]) -> Vec<u32> {
 }
 
 #[test]
+fn candidates_exclude_culled_lights_but_include_those_over_budget() {
+    let mut z = ZBinner::new(8);
+    z.set_limit(1);
+    let lights = [
+        light(0., 5., 2., 1.),
+        light(1., 6., 2., 0.1),
+        light(0., 200., 2., 1.),
+    ];
+    assert_eq!(run(&mut z, &lights), vec![0]);
+    assert_eq!(z.candidates(), 2);
+    run(&mut z, &[]);
+    assert_eq!(z.candidates(), 0);
+}
+
+#[test]
 fn keeps_every_light_within_the_limit() {
     let mut z = ZBinner::new(8);
     z.set_limit(3);

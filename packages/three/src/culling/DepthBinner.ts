@@ -98,6 +98,14 @@ export class DepthBinner {
     return new Uint32Array(wasmMemory().buffer, ptr, Math.ceil(width / tile) * Math.ceil(height / tile) * words);
   }
 
+  get candidates(): number {
+    return this.culler.candidateCount();
+  }
+
+  get unbounded(): number {
+    return this.culler.unboundedCount();
+  }
+
   dispose(): void {
     this.culler.free();
   }

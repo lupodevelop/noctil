@@ -1,3 +1,4 @@
+import { LightDiagnostics, type LightUsage } from './LightUsage.js';
 import type { LightBudget } from '../budget/LightBudget.js';
 import { Lighting, type Light, type LightsNode } from 'three/webgpu';
 import { OMNI_SHADOW_DEFAULTS, OmniShadows, type OmniShadowOptions, type ShadowUsage } from '../shadows/OmniShadows.js';
@@ -223,7 +224,24 @@ export class NoctilLighting extends Lighting {
     (this as unknown as { _lightsNodeMap: WeakMap<object, unknown> })._lightsNodeMap = new WeakMap();
     this.omni?.dispose();
     this.omni = null;
+    this.stats.last = null;
     recordBundlesAgain();
+  }
+
+  private readonly stats = new LightDiagnostics();
+
+  /** Enable light counts for subsequent renders. Off by default. */
+  get diagnostics(): boolean {
+    return this.stats.enabled;
+  }
+  set diagnostics(enabled: boolean) {
+    this.stats.enabled = enabled;
+    if (!enabled) this.stats.last = null;
+  }
+
+  /** Last lighting update, or null until rendered with diagnostics enabled. */
+  lightUsage(): LightUsage | null {
+    return this.stats.last && { ...this.stats.last };
   }
 
   /** What the shadow atlas holds, or null until shadows are first used. */
@@ -243,6 +261,7 @@ export class NoctilLighting extends Lighting {
       mode === 'reference'
         ? new ReferenceLightsNode(maxLights, () => this.fields, cutoff, edgeFade)
         : new TiledLightsNode({ capacity: maxLights, tileSize, depthBins, scalarize, shadows: this.omni, probes: () => this.probes, fields: () => this.fields, room: () => this.lightLimit, fadeFrames: () => this.lightBudget?.fadeFrames ?? 0, occlusion: () => this.occlusion, debug: () => this.debug, binning, cutoff, edgeFade });
+    node.diagnostics = this.stats;
     if (this.legacyNodes) {
       const ref = new WeakRef(node);
       this.legacyNodes.add(ref);
