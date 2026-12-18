@@ -1,12 +1,16 @@
 import { beforeAll, describe, expect, it, onTestFinished } from 'vitest';
 import {
   BoxGeometry,
+  DataTexture,
+  IESSpotLight,
   Mesh,
   MeshStandardMaterial,
+  OrthographicCamera,
   PerspectiveCamera,
   PointLight,
   Scene,
   SphereGeometry,
+  SpotLight,
   Vector3,
   type Object3D,
   type WebGPURenderer,
@@ -75,6 +79,57 @@ function setup(atlasSize = 1024, facesPerFrame = 12, minSlot = atlasSize / 2, mo
 }
 
 describe('shadow cache', () => {
+  it('skips an offscreen beam both before and after it gets a shadow slot', async () => {
+    const renderer = await makeRenderer();
+    const { scene, camera, shadows } = setup(256);
+    onTestFinished(() => {
+      shadows.dispose();
+      renderer.dispose();
+    });
+    const spot = new SpotLight(0xffffff, 10, 20, 0.05);
+    spot.castShadow = true;
+    spot.position.set(8, 0, 0);
+    scene.add(spot, spot.target);
+    const aim = (x: number, y: number) => {
+      spot.target.position.set(x, y, 0);
+      scene.updateMatrixWorld();
+      shadows.update(renderer, scene, camera, [spot]);
+      return shadows.usage();
+    };
+    // The range sphere overlaps the view throughout.
+    expect(aim(8, 1)).toMatchObject({ shadows: 0, used: 0, faces: 0 });
+    expect(aim(0, 0)).toMatchObject({ shadows: 1, faces: 1 });
+    expect(aim(8, 1)).toMatchObject({ shadows: 0, faces: 0 });
+    expect(aim(0, 0)).toMatchObject({ shadows: 1, faces: 1 });
+    expect(aim(0, 0).faces).toBe(0);
+  });
+
+  it('keeps grazing beams and the full reach of IES profiles in an orthographic view', async () => {
+    const renderer = await makeRenderer();
+    const { scene, shadows } = setup(256);
+    const camera = new OrthographicCamera(-5, 5, 5, -5, 0.1, 100);
+    const spot = new IESSpotLight(0xffffff, 10, 10, Math.asin(0.1));
+    spot.castShadow = true;
+    spot.position.set(6, 0, -1);
+    spot.target.position.set(6, 0, -2);
+    scene.add(spot, spot.target);
+    scene.updateMatrixWorld();
+    onTestFinished(() => {
+      spot.iesMap?.dispose();
+      shadows.dispose();
+      renderer.dispose();
+    });
+    // The axis misses the view. The rim just touches x = 5 at full range.
+    const update = () => shadows.update(renderer, scene, camera, [spot]);
+    expect(update().has(spot)).toBe(true);
+    spot.angle = 0.05;
+    update();
+    expect(shadows.usage().shadows).toBe(0);
+    spot.iesMap = new DataTexture();
+    update();
+    expect(shadows.usage()).toMatchObject({ shadows: 1, faces: 6 });
+  });
+
   it('keeps the shadow of a light that leaves the scene and comes back', async () => {
     const renderer = await makeRenderer();
     const { scene, camera, light, shadows } = setup();

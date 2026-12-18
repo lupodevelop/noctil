@@ -9,6 +9,11 @@ light's slot in the atlas follows its size on screen. When a slot changes
 size, the old shadow is scaled into the new one while the scheduler
 refreshes its faces.
 
+A spotlight whose beam lies outside a camera plane requests no atlas
+space and skips shadow updates. An existing slot can stay cached until
+another light needs it. IES profiles can light in any direction, so they
+use the full range sphere.
+
 ## What a frame renders
 
 `facesPerFrame` limits queued cube-face renders for new, moved or resized

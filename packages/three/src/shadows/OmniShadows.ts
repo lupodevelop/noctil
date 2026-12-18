@@ -189,6 +189,27 @@ const _position = new Vector3();
 const _axis = new Vector3();
 const _eye = new Vector3();
 
+/** A spot only needs a shadow if its finite beam can reach the view. */
+function reachesView(s: LightState): boolean {
+  _sphere.set(s.position, s.range);
+  if (!_frustum.intersectsSphere(_sphere)) return false;
+  // Points, IES profiles and spots without a direction keep the whole sphere.
+  if (s.angle >= Math.PI || s.axis.lengthSq() === 0) return true;
+  const cos = Math.cos(s.angle);
+  const sin = Math.sin(s.angle);
+  for (const plane of _frustum.planes) {
+    const distance = plane.distanceToPoint(s.position);
+    if (distance >= 0) continue;
+    // The apex is outside. The ray closest to the inward normal gives
+    // the greatest reach across this plane, as in the tile cone test.
+    const along = plane.normal.dot(s.axis);
+    if (along >= cos) continue;
+    const reach = along * cos + Math.sqrt(Math.max(0, 1 - along * along)) * sin;
+    if (distance + s.range * reach < -1e-6 * s.range) return false;
+  }
+  return true;
+}
+
 /** Casters are visited in stable order. Compare against the last draw of
  * this face, which can be several frames older than its neighbours. */
 class OverlayFace {
@@ -372,10 +393,9 @@ export class OmniShadows {
       const s = this.track(light);
       s.seen = this.updates;
       s.inView = false;
-      _sphere.set(s.position, light.distance);
       s.dark = light.intensity > 0 ? 0 : s.dark + 1;
       // A light out of view, or switched off for a while, asks nothing. Its slot stays cached.
-      if (light.distance <= 0 || s.dark > KEEP_DARK || !_frustum.intersectsSphere(_sphere)) continue;
+      if (light.distance <= 0 || s.dark > KEEP_DARK || !reachesView(s)) continue;
       // Share of the view height covered by the light's bright core: a
       // quarter of its range, where it is still 16 times its cutoff.
       const core = light.distance / 4;
@@ -462,6 +482,7 @@ export class OmniShadows {
   }
 
   private readonly forget = (s: LightState, light: ShadowLight): void => {
+    if (s.seen !== this.updates) s.inView = false;
     if (s.slot && this.slots.holds(s.id)) return;
     if (s.seen !== this.updates) {
       if (s.overlaid) this.textures.discard(s.id);
@@ -507,7 +528,7 @@ export class OmniShadows {
     this.drawn.overlays = 0;
     const states = [...this.states.values()];
     const queue = states
-      .filter((s) => placed(s) && s.todo !== 0)
+      .filter((s) => s.inView && placed(s) && s.todo !== 0)
       .sort((a, b) => Number(b.urgent) - Number(a.urgent) || Number(a.stale > 0) - Number(b.stale > 0) || a.stale - b.stale || b.priority - a.priority);
     const overlays = this.casters.moving.length > 0 || states.some((s) => s.overlaid !== 0);
     if (queue.length === 0 && !overlays && this.textures.prepared) return;
