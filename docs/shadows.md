@@ -7,7 +7,10 @@ Three.js shadows it.
 Still casters render once, and moving ones are drawn over the cache. Each
 light's slot in the atlas follows its size on screen. When a slot changes
 size, the old shadow is scaled into the new one while the scheduler
-refreshes its faces.
+refreshes its faces. A slot can stay at the larger size until the requested
+size drops 12.5% below the resize threshold. This avoids repeated resizes
+when the camera moves near the threshold. Atlas pressure can shrink it
+sooner.
 
 A spotlight whose beam lies outside a camera plane requests no atlas
 space and skips shadow updates. An existing slot can stay cached until

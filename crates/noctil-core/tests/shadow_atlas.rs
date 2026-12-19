@@ -32,7 +32,7 @@ fn a_size_two_levels_away_is_a_new_slot() {
 }
 
 #[test]
-fn a_slot_one_level_too_big_is_kept() {
+fn a_slot_is_kept_just_below_the_boundary() {
     let mut atlas = ShadowAtlas::new(1024, 64);
     let first = atlas.update(&[request(1, 512, 1.0)])[0];
     let kept = atlas.update(&[request(1, 256, 1.0)])[0];
@@ -47,10 +47,22 @@ fn a_wish_swinging_across_a_boundary_renders_once() {
     let mut atlas = ShadowAtlas::new(1024, 64);
     atlas.update(&[request(1, 256, 1.0)]);
     let renders = (0..10)
-        .map(|frame| atlas.update(&[request(1, if frame % 2 == 0 { 512 } else { 256 }, 1.0)])[0])
+        .map(|frame| atlas.update(&[request(1, if frame % 2 == 0 { 257 } else { 255 }, 1.0)])[0])
         .filter(|slot| slot.fresh)
         .count();
     assert_eq!(renders, 1);
+}
+
+#[test]
+fn a_slot_shrinks_after_the_camera_moves_past_the_margin() {
+    let mut atlas = ShadowAtlas::new(1024, 64);
+    atlas.update(&[request(1, 257, 1.0)]);
+    let near_boundary = atlas.update(&[request(1, 225, 1.0)])[0];
+    assert_eq!((near_boundary.size, near_boundary.fresh), (512, false));
+    let farther = atlas.update(&[request(1, 224, 1.0)])[0];
+    assert_eq!((farther.size, farther.fresh), (256, true));
+    let back = atlas.update(&[request(1, 256, 1.0)])[0];
+    assert_eq!((back.size, back.fresh), (256, false));
 }
 
 #[test]

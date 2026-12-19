@@ -4,8 +4,8 @@
 //!
 //! Slots come from a buddy allocator (a slot splits into four, four free
 //! buddies merge back), so space freed in any order is never lost. A light
-//! keeps its slot while it asks for the same size or one level less, and
-//! stays cached when it is not requested until the space is needed.
+//! keeps its slot across small changes around a size boundary, and stays
+//! cached when it is not requested until the space is needed.
 //!
 //! When the wishes of a frame add up to more than the atlas, the biggest
 //! slots are halved first, lowest priority first, until they fit: every
@@ -230,16 +230,15 @@ impl ShadowAtlas {
     }
 
     /// Slot size each request is allocated at: its wish, or the slot it
-    /// holds when that is at most one level bigger (so a light drifting back
-    /// and forth across a size boundary is rendered once, not at every
-    /// crossing), halved as described in the module docs until all fit.
+    /// holds while the request is within one eighth of the boundary.
+    /// Atlas pressure can still halve these sizes until all fit.
     fn fit(&self, requests: &[ShadowRequest]) -> Vec<u32> {
         let mut targets: Vec<u32> = requests
             .iter()
             .map(|r| {
                 let want = self.wish(r);
                 match self.residents.get(&r.id) {
-                    Some(old) if old.size >= want && old.size <= want * 2 => old.size,
+                    Some(old) if old.size / 2 == want && r.size > want - want / 8 => old.size,
                     _ => want,
                 }
             })

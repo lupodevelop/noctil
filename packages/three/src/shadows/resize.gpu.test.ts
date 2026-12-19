@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished } from 'vitest';
 import { BoxGeometry, Mesh, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, PointLight, Scene, type WebGPURenderer } from 'three/webgpu';
 import { NoctilLighting } from '../lighting/NoctilLighting.js';
 import { draw, makeRenderer, nextFrame } from '../test/render.js';
@@ -57,6 +57,33 @@ async function frames(renderer: WebGPURenderer, scene: Scene, camera: Perspectiv
 }
 
 describe('a shadow whose slot changes size', () => {
+  it('holds near a resize threshold and settles at the smaller size farther away', async () => {
+    const { scene } = room();
+    const lighting = await NoctilLighting.create({ shadows: { atlasSize: 1024, minSlot: 64, maxSlot: 1024 } });
+    const renderer = await makeRenderer(lighting);
+    onTestFinished(() => {
+      lighting.dispose();
+      renderer.dispose();
+    });
+    const camera = new PerspectiveCamera(50, 1, 0.1, 200);
+    const step = async (size: number) => {
+      // The light's range is 12. Use coverage = (12 / 4) / (distance * tan(fov / 2)).
+      const distance = (1024 * 3) / (size * Math.tan((50 * Math.PI) / 360));
+      camera.position.set(0, 2.5, distance);
+      camera.updateMatrixWorld();
+      await draw(renderer, scene, camera);
+      await nextFrame();
+      return lighting.shadowUsage();
+    };
+    const large = 512 ** 2 / 1024 ** 2;
+    const small = 256 ** 2 / 1024 ** 2;
+    expect(await step(260)).toMatchObject({ used: large, faces: 6 });
+    expect(await step(250)).toMatchObject({ used: large, faces: 0 });
+    expect(await step(260)).toMatchObject({ used: large, faces: 0 });
+    expect(await step(216)).toMatchObject({ used: small, faces: 6 });
+    expect(await step(250)).toMatchObject({ used: small, faces: 0 });
+  });
+
   it('keeps its shape while its faces wait to render again', async () => {
     const { scene, box } = room();
     const lighting = await NoctilLighting.create({ shadows: { facesPerFrame: 6, minSlot: 64, maxSlot: 1024 } });
