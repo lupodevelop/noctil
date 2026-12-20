@@ -28,8 +28,8 @@ import type { OmniShadow } from './OmniShadows.js';
 
 /**
  * Floats per light in the shadow buffer:
- * `[world xyz, range, slot x, slot y, face side, ready, source radius, 0, 0, 0]`.
- * Ready is 1 with a shadow, 0 without one and -1 for a hidden light (`writeShadowRecord`).
+ * `[world xyz, range, slot x, slot y, face side, strength, source radius, 0, 0, 0]`.
+ * Strength runs from 0 to 1, with -1 for a hidden light (`writeShadowRecord`).
  */
 export const FLOATS_PER_SHADOW = 12;
 
@@ -47,7 +47,7 @@ export function writeShadowRecord(data: Float32Array, at: number, shadow: OmniSh
   data[at + 4] = shadow.x;
   data[at + 5] = shadow.y;
   data[at + 6] = shadow.face;
-  data[at + 7] = 1;
+  data[at + 7] = shadow.strength;
   data[at + 8] = shadow.radius;
 }
 
@@ -112,10 +112,10 @@ export function omniShadowFactor(
   const p: TslNode = shadows.element(base);
   const q: TslNode = shadows.element(base.add(1));
   const radius: TslNode = shadows.element(base.add(2)).x;
-  // Ready -1 hides the light, 0 leaves it unshadowed.
+  // Strength -1 hides the light, 0 leaves it unshadowed.
   const lit = float(q.w.greaterThan(-0.5)).toVar();
 
-  If(q.w.greaterThan(0.5), () => {
+  If(q.w.greaterThan(0), () => {
     const side: TslNode = q.z;
     const d0: TslNode = positionWorld.sub(p.xyz);
     // A texel spans 2·distance/side at the receiver. Moving the receiver
@@ -148,6 +148,7 @@ export function omniShadowFactor(
     // The soft path makes the shader heavier even where no light takes it.
     if (!soft) {
       hard();
+      lit.assign(mix(float(1), lit, q.w));
       return;
     }
     const point: TslNode = radius.lessThanEqual(0);
@@ -212,6 +213,7 @@ export function omniShadowFactor(
         });
       });
     });
+    lit.assign(mix(float(1), lit, q.w));
   });
   return lit;
 }
@@ -226,7 +228,7 @@ export function omniShadowAt(shadows: TslNode, atlas: Texture, index: TslNode, w
   const p: TslNode = shadows.element(base);
   const q: TslNode = shadows.element(base.add(1));
   const lit = float(q.w.greaterThan(-0.5)).toVar();
-  If(q.w.greaterThan(0.5), () => {
+  If(q.w.greaterThan(0), () => {
     const side: TslNode = q.z;
     const d: TslNode = world.sub(p.xyz).toVar();
     const { face, uv } = cubeLookup(d);
@@ -236,6 +238,7 @@ export function omniShadowAt(shadows: TslNode, atlas: Texture, index: TslNode, w
     const distance: TslNode = d.length().toVar();
     const stored: TslNode = textureLoad(atlas, texel.add(origin)).r.mul(p.w);
     lit.assign(float(stored.greaterThanEqual(distance.sub(distance.mul(1.5).div(side)).sub(0.01))));
+    lit.assign(mix(float(1), lit, q.w));
   });
   return lit;
 }

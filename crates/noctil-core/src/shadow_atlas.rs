@@ -110,7 +110,7 @@ impl ShadowAtlas {
                 .then(requests[a].id.cmp(&requests[b].id))
         });
 
-        let targets = self.fit(requests);
+        let targets = self.target_sizes(requests);
         // Slots that must shrink or go make room before anyone allocates.
         for (r, &target) in requests.iter().zip(&targets) {
             if let Some(&old) = self.residents.get(&r.id)
@@ -232,7 +232,7 @@ impl ShadowAtlas {
     /// Slot size each request is allocated at: its wish, or the slot it
     /// holds while the request is within one eighth of the boundary.
     /// Atlas pressure can still halve these sizes until all fit.
-    fn fit(&self, requests: &[ShadowRequest]) -> Vec<u32> {
+    pub fn target_sizes(&self, requests: &[ShadowRequest]) -> Vec<u32> {
         let mut targets: Vec<u32> = requests
             .iter()
             .map(|r| {

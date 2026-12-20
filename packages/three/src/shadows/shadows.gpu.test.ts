@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished } from 'vitest';
 import {
   BoxGeometry,
   Color,
@@ -185,4 +185,45 @@ describe('a shadow under a moving caster', () => {
     const [x2, y2] = top();
     expect(around(await draw(renderer, scene, camera), x2, y2)).toBeGreaterThan(still * 4);
   });
+});
+
+it.each([
+  { binning: 'cpu', sourceRadius: 0 },
+  { binning: 'gpu', sourceRadius: 0 },
+  { binning: 'gpu', sourceRadius: 0.1 },
+] as const)('blends shadows across slot handoffs with $binning binning and radius $sourceRadius', async ({ binning, sourceRadius }) => {
+  const { scene, camera } = ballOverFloor('point', true);
+  const lighting = await NoctilLighting.create({
+    binning,
+    shadows: { atlasSize: 128, minSlot: 128, maxSlot: 128, facesPerFrame: 2, fadeFrames: 4, sourceRadius, softFrom: 0 },
+  });
+  const renderer = await makeRenderer(lighting);
+  onTestFinished(() => {
+    lighting.dispose();
+    renderer.dispose();
+  });
+  const frame = async () => {
+    await nextFrame();
+    return around(await draw(renderer, scene, camera), SIZE / 2, SIZE / 2);
+  };
+  const full = await frame();
+  expect(full).toBeGreaterThan(0.05);
+  const check = async (...levels: number[]) => {
+    for (const level of levels) expect((await frame()) / full).toBeCloseTo(level, 3);
+  };
+  // Two frames to fill four faces. The third completes the cube and starts blending.
+  await check(1, 0.75, 0.5, 0.25, 0);
+  // A higher-priority light near the camera cannot reach the measured pixel.
+  const nearer = new PointLight(0xffffff, 1, 2);
+  nearer.position.copy(camera.position).add(new Vector3(0, 0, -0.5));
+  nearer.castShadow = true;
+  scene.add(nearer);
+  await check(0.25, 0.5);
+  nearer.removeFromParent();
+  await check(0.25, 0);
+  scene.add(nearer);
+  await check(0.25, 0.5, 0.75, 1);
+  expect(lighting.shadowUsage()?.shadows).toBe(0);
+  nearer.removeFromParent();
+  await check(1, 1, 0.75, 0.5, 0.25, 0);
 });

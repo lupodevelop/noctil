@@ -35,6 +35,8 @@ export interface OmniShadowOptions {
    * past this budget, as does a light set to update every frame.
    */
   facesPerFrame: number;
+  /** Updates to blend a new shadow in or yield its slot under pressure. Default 0. */
+  fadeFrames?: number;
   /**
    * Faces drawn over with moving casters per frame at most. Lights take
    * turns, the larger on screen more often, and the others keep the casters
@@ -96,6 +98,7 @@ export interface OmniShadow {
   face: number;
   /** Emitter radius in world units, 0 for hard shadows. */
   radius: number;
+  strength: number;
   /** Where the light was when its faces were rendered: the shadow is read from there. */
   position: Vector3;
 }
@@ -109,6 +112,8 @@ interface LightState {
   cone: number;
   /** Every face rendered into the current slot at least once. */
   ready: boolean;
+  fade: number;
+  retiring: boolean;
   /** Asked for a slot at the last update. */
   inView: boolean;
   position: Vector3;
@@ -147,6 +152,8 @@ const newState = (id: number): LightState => ({
   todo: 0,
   cone: 0,
   ready: false,
+  fade: 0,
+  retiring: false,
   inView: false,
   position: new Vector3(Infinity, 0, 0),
   renderedFrom: new Vector3(),
@@ -163,7 +170,7 @@ const newState = (id: number): LightState => ({
   overlays: [],
   dark: 0,
   seen: 0,
-  shadow: { x: 0, y: 0, face: 0, radius: 0, position: new Vector3() },
+  shadow: { x: 0, y: 0, face: 0, radius: 0, strength: 1, position: new Vector3() },
 });
 
 /**
@@ -302,9 +309,14 @@ export class OmniShadows {
   /** Slots that changed size since the last render, to fill from the old ones. */
   private resized: { from: Slot; to: Slot }[] = [];
   private rendering = false;
+  private readonly fadeFrames: number;
 
   constructor(options: OmniShadowOptions) {
     this.options = options;
+    this.fadeFrames = options.fadeFrames ?? 0;
+    if (!Number.isInteger(this.fadeFrames) || this.fadeFrames < 0 || this.fadeFrames > 255) {
+      throw new RangeError('shadows.fadeFrames must be an integer from 0 to 255');
+    }
     this.textures = new AtlasTextures(options.atlasSize);
     this.slots = new ShadowSlots(options.atlasSize, options.minSlot);
     this.camera.layers.enable(SHADOW_LAYER);
@@ -335,6 +347,14 @@ export class OmniShadows {
         this.request(camera, lights);
         this.invalidate(changed);
         this.render(renderer, scene);
+        if (this.fadeFrames > 1) {
+          for (const s of this.asked) {
+            if (!s.ready) s.fade = 0;
+            else if (s.retiring) s.fade--;
+            else s.fade = Math.min(this.fadeFrames, s.fade + 1);
+            s.shadow.strength = s.fade / this.fadeFrames;
+          }
+        }
       } finally {
         this.rendering = false;
       }
@@ -405,6 +425,7 @@ export class OmniShadows {
       const distance = Math.max(s.position.distanceTo(eye), core);
       const coverage = Math.min(1, core / (distance * tanHalf));
       s.priority = coverage;
+      s.retiring = false;
       const request = (requests[count++] ??= { id: 0, size: 0, priority: 0 });
       request.id = s.id;
       request.size = Math.ceil(this.options.maxSlot * coverage);
@@ -418,8 +439,25 @@ export class OmniShadows {
     }
 
     asked.length = count;
+    if (this.fadeFrames > 1 && count > (this.options.atlasSize / this.options.minSlot) ** 2) {
+      this.deferEvictions(count);
+    }
     this.assign(asked, this.slots.update(requests, count));
     this.forgetEvicted();
+  }
+
+  /** At minimum slot size, give visible incumbents time to fade before reuse.
+   * Preview with the actual priorities every frame so a reversal cancels the fade. */
+  private deferEvictions(count: number): void {
+    const sizes = this.slots.targetSizes(this.requests, count);
+    for (let i = 0; i < count; i++) {
+      const s = this.asked[i]!;
+      if (!s.ready) continue;
+      s.retiring = sizes[i] === 0;
+      // Coverage is at most 1. Protect all visible residents until the last
+      // fade step, then yield to the highest-priority waiting light.
+      if (!s.retiring || s.fade > 1) this.requests[i]!.priority += 2;
+    }
   }
 
   /**
@@ -501,6 +539,7 @@ export class OmniShadows {
     if (s.overlaid) this.textures.discard(s.id);
     s.todo = s.cone;
     s.ready = false;
+    s.fade = 0;
     s.stale = 0;
     s.overlaid = s.overlayPending = 0;
     s.overlays.length = 0;

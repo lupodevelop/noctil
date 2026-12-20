@@ -208,7 +208,7 @@ impl ShadowSlots {
         self.input.as_mut_ptr()
     }
 
-    pub fn update(&mut self) {
+    fn read_requests(&mut self) {
         self.requests.clear();
         self.requests
             .extend(self.input.as_chunks::<3>().0.iter().map(|r| ShadowRequest {
@@ -216,6 +216,18 @@ impl ShadowSlots {
                 size: r[1],
                 priority: f32::from_bits(r[2]),
             }));
+    }
+
+    /// Preview allocation pressure without evicting any resident shadows.
+    #[wasm_bindgen(js_name = targetSizes)]
+    pub fn target_sizes(&mut self) -> *const u32 {
+        self.read_requests();
+        self.output = self.atlas.target_sizes(&self.requests);
+        self.output.as_ptr()
+    }
+
+    pub fn update(&mut self) {
+        self.read_requests();
         self.output.clear();
         for s in self.atlas.update(&self.requests) {
             self.output.extend([s.id, s.x, s.y, s.size, s.fresh as u32]);

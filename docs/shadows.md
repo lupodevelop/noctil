@@ -43,6 +43,18 @@ still face on the first moving draw and frees it on restore or eviction.
 Resizing a slot uses only the still shadows, so moving casters leave no
 trace in the resized cache.
 
+## Fading shadows
+
+Set `shadows: { fadeFrames: 4 }` to blend a new shadow in over four
+lighting updates once all its faces are ready. When visible lights compete
+for the last minimum-size slot, its current shadow fades out before the
+slot changes hands. The incoming light can wait up to three extra updates
+in this example. If priorities reverse, the fade reverses from its current
+strength. Removing a light takes effect immediately.
+
+Values from 2 to 255 enable fading. The default 0 and 1 switch immediately.
+The fade uses the existing atlas and shadow records.
+
 ## Per light
 
 ```ts

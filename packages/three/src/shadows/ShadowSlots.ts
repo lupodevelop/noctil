@@ -28,8 +28,7 @@ export class ShadowSlots {
     this.core = new Core(size, minSlot);
   }
 
-  /** Slots for the first `count` requests, in their order. */
-  update(requests: readonly SlotRequest[], count = requests.length): Slot[] {
+  private write(requests: readonly SlotRequest[], count: number): void {
     const ptr = this.core.requestsPtr(count);
     const buffer = wasmMemory().buffer;
     const ints = new Uint32Array(buffer, ptr, count * 3);
@@ -40,6 +39,18 @@ export class ShadowSlots {
       ints[i * 3 + 1] = r.size;
       floats[i * 3 + 2] = r.priority;
     }
+  }
+
+  /** Sizes before placement. The view is valid until the next call into WASM. */
+  targetSizes(requests: readonly SlotRequest[], count: number): Uint32Array {
+    this.write(requests, count);
+    const ptr = this.core.targetSizes();
+    return new Uint32Array(wasmMemory().buffer, ptr, count);
+  }
+
+  /** Slots for the first `count` requests, in their order. */
+  update(requests: readonly SlotRequest[], count = requests.length): Slot[] {
+    this.write(requests, count);
     this.core.update();
     const out = new Uint32Array(wasmMemory().buffer, this.core.slotsPtr(), count * 5);
     return Array.from({ length: count }, (_, i) => ({
