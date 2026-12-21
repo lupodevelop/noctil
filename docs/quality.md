@@ -2,7 +2,7 @@
 
 ## Levels
 
-`quality` sets the defaults for whatever the options leave out:
+Explicit options override these defaults.
 
 | | `low` | `medium` | `high` (default) |
 |---|---|---|---|
@@ -12,46 +12,46 @@
 | shadow faces per frame | 4 | 8 | 12 |
 | moving-caster faces per frame | 8 | 16 | 24 |
 
-The atlas figures cover the R16F texture alone. While moving casters
-cover a face, its still shadow takes another `2 × floor(slotSize / 3)²`
-bytes. A 512 slot needs about 56 KiB per covered face. Scratch targets
-and temporary copies used to resize slots are separate.
+Atlas sizes exclude temporary textures and backups. `auto` picks once.
+Phones and tablets get `low`. Desktops with at most four cores or 4 GB
+of RAM get `medium`. Others get `high`. The initial level caps `lighting.quality`.
 
-`quality: 'auto'` picks once, at creation: `low` on phones and tablets,
-`medium` on desktops with four cores or 4 GB of memory at most, `high`
-otherwise. `lighting.options.quality` tells which.
+## Starting points
 
-While running, the level can only go down from the one built.
-`lighting.quality = 'low'` shades fewer lights, the most important in
-view, and renders fewer and smaller shadow faces.
+| Scene | Try first |
+|---|---|
+| Phone | `quality: 'low'` and short light ranges |
+| Interior | `shadows: { facesPerFrame: 6 }` for one cube per frame |
+| Night street | `cutoff: 0.05` with `cutoffFade: 'edge'` |
+| 10,000 lamps | [LightField](lights.md#light-fields) and `maxLights: 10_000` |
 
 ## Frame budget
 
-`ResolutionBudget` picks a render scale each frame to hold a frame time,
-from the interval between frames (no GPU timestamps). Once the scale is at
-its lowest it lowers the quality, and brings it back first when there is
-room again:
+Create one budget after `NoctilLighting.create()`. Pass the last frame
+interval in milliseconds once per displayed frame. Call `budget.dispose()`
+when done.
+
+`ResolutionBudget` lowers resolution first, then quality.
 
 ```ts
+import { ResolutionBudget } from '@noctil/three';
+
 const budget = new ResolutionBudget({ targetMs: 16.6, minScale: 0.5 });
-// Each frame, with the time of the last one:
+
+// Before rendering each frame
 const scale = budget.update(frameMs);
 lighting.adapt(budget);
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2) * scale);
 ```
 
-## Light budget at fixed resolution
+## Fixed resolution
 
-With tiled lighting, `LightBudget` adjusts how many local lights Noctil
-shades. It leaves render scale, quality level and shadow settings alone.
-Use the expected light count for the ceiling so reductions take effect
-even when the scene has fewer lights than the quality preset allows.
+`LightBudget` keeps the most important visible lights in tiled mode.
+Set `maxLights` to the expected count.
 
 ```ts
-import { LightBudget, NoctilLighting } from '@noctil/three';
+import { LightBudget } from '@noctil/three';
 
-const lighting = await NoctilLighting.create({ maxLights: 160 });
-renderer.lighting = lighting;
 const budget = new LightBudget({
   targetMs: 1000 / 60,
   minLights: 80,
@@ -60,44 +60,20 @@ const budget = new LightBudget({
 });
 lighting.lightBudget = budget;
 
-// Once per displayed frame, before rendering
+// Before rendering each frame
 budget.update(frameMs);
 ```
 
-The limit starts at the ceiling. Sustained overruns lower it in up to
-eight steps. Each change takes up to twelve frames. After a run of calm
-frames, the controller tries a higher limit again. The binner keeps the
-most important lights in view. With a perspective camera, a finite
-spotlight whose beam misses the screen can be skipped before ranking,
-even when its bounding sphere overlaps the view. IES lights keep their
-full spherical reach.
-The target count, `lighting.lightLimit`, also respects the active quality
-level. Lights handled by Three.js are outside this budget.
+Quality also caps `lighting.lightLimit`. Fading lights can briefly exceed
+it. Use 0 (default) or 1 for immediate changes, 2–255 for fades.
+Keep input order stable. Changing the count or duration resets the fade.
 
-By default, each light switches on or off immediately. Set `fadeFrames`
-to an integer from 2 to 255 to blend changes of selection over that many
-lighting updates. Six updates take about 100 ms at 60 FPS with one render
-per frame. Outgoing lights still cost shading time until they go dark,
-so the number shaded can briefly exceed `lightLimit`. Leave the option
-at 0 for a strict limit. A value of 1 also switches immediately.
-
-Fades track input indices. Keep light and field ordering stable. The
-first update, a change in input count or a change of fade duration
-applies the new selection immediately. Removing a light from the scene
-or detaching the budget also takes effect immediately.
-
-Use `1000 / 30` or `1000 / 120` for other targets. Choose a rate the
-display and browser can deliver. Frame intervals include unrelated work,
-so reaching the minimum light count cannot guarantee the target rate.
-
-Set `lighting.lightBudget = null` to restore the quality level's limit.
-Call `budget.dispose()` when done. Create the budget after WASM loads
-(`NoctilLighting.create()` loads it).
+Set `lighting.lightBudget = null` to detach it. Frame times include
+work outside lighting, so check other costs if you hit `minLights`.
 
 ## Temporal upscaling
 
-Render below the output size and rebuild the detail over frames. The
-upscaler is experimental, from `@noctil/three/extras`:
+This experimental pass reconstructs detail across frames.
 
 ```ts
 import { RenderPipeline } from 'three/webgpu';

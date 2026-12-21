@@ -2,8 +2,8 @@
 
 # @noctil/three
 
-Lighting for Three.js on WebGPU: thousands of lights, cached soft shadows
-and a frame budget. Preview: the API is not frozen yet.
+Noctil groups lights by screen tile and depth, then caches soft shadows.
+Use it with your existing Three.js materials and `WebGPURenderer`.
 
 ![Night street in the Bistro scene, lit by noctil](https://raw.githubusercontent.com/lupodevelop/noctil/main/.github/bistro.webp)
 
@@ -22,14 +22,12 @@ const lighting = await NoctilLighting.create();
 renderer.lighting = lighting;
 ```
 
-Point, spot, IES, tube and rect area lights are then lit by noctil, with
-or without `castShadow`. Every other light stays with Three.js. Up to
-`maxLights` lights are shaded (1024 at the default `high` quality).
+Three.js r186 and r187. On r186, call `lighting.dispose()` before
+`renderer.dispose()`. On r187, the renderer handles both.
 
-Needs Three.js r186 or r187. Without WebGPU, on the WebGL 2 backend, lights are
-still culled and shaded, while shadows, fog and probes are off.
+Noctil handles point, spot, IES, tube and rect area lights.
+On WebGL 2, Three.js handles lights that cast shadows.
 
-On r186, call `lighting.dispose()` before `renderer.dispose()`. On r187,
-the renderer disposes the lighting automatically.
+[Guides and benchmarks](https://github.com/lupodevelop/noctil#guides) · Preview API
 
-MIT or Apache-2.0, at your option.
+MIT or Apache-2.0.

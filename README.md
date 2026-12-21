@@ -2,16 +2,13 @@
 
 # noctil
 
-Lighting for Three.js on WebGPU: thousands of lights, cached soft shadows
-and a frame budget.
-
-It plugs into `WebGPURenderer` through `renderer.lighting`. Scenes,
-materials, loaders and animations stay plain Three.js.
+Noctil groups lights by screen tile and depth, then caches soft shadows.
+Use it with your existing Three.js materials and `WebGPURenderer`.
 
 ![Night street in the Bistro scene, lit by noctil](.github/bistro.webp)
 
 <sub>The [Amazon Lumberyard Bistro](https://developer.nvidia.com/orca/amazon-lumberyard-bistro)
-(CC BY 4.0) in the playground: 322 lights, 65 of them with soft shadows.</sub>
+(CC BY 4.0) with 322 lights and 65 soft shadows.</sub>
 
 ## Use
 
@@ -28,68 +25,43 @@ const lighting = await NoctilLighting.create();
 renderer.lighting = lighting;
 ```
 
-Point, spot, IES, tube and rect area lights are then lit by noctil, with
-or without `castShadow`. Every other light stays with Three.js.
+Three.js r186 and r187. On r186, call `lighting.dispose()` before
+`renderer.dispose()`. On r187, the renderer handles both.
 
-## What it adds
+## Guides
 
-- Lights culled per screen tile and depth bin: the cost follows the lights
-  a pixel sees, not the lights in the scene. Up to `maxLights` are shaded
-  (1024 at `high`). [Lights](docs/lights.md) says what happens past it.
-- Cached soft cube shadows in one atlas, with a per-frame scheduling budget
-  and [exceptions for urgent work](docs/shadows.md#what-a-frame-renders).
-- Quality levels and a resolution budget that adapt to the device.
-- Experimental, from `@noctil/three/extras`: volumetric fog lit by the
-  same lights, bounced light from probes, a temporal upscaler, helpers for
-  large scenes.
+- [Lights](docs/lights.md) and [shadows](docs/shadows.md)
+- [Quality presets and frame budgets](docs/quality.md)
+- [Fog and indirect light](docs/effects.md) and [large scenes](docs/large-scenes.md)
+- [Benchmarks](docs/benchmark.md) on iPhone 13. Android is untested.
 
-## Docs
+The API is in preview. These guides track `main` and may include changes
+since the last npm alpha.
 
-- [Lights](docs/lights.md): supported lights, range and cutoff, light
-  fields, GPU binning, cost view.
-- [Shadows](docs/shadows.md)
-- [Quality and resolution](docs/quality.md)
-- [Fog and indirect light](docs/effects.md)
-- [Large scenes](docs/large-scenes.md): batching, bundles, memory, lost
-  device.
+## Troubleshooting
 
-## Requirements
+- **Missing shadows?** Check `castShadow` on the lamp and mesh, and give
+  the lamp a positive `distance`.
+- **Running on WebGL 2?** Noctil bins lights on the CPU. Three.js handles
+  lights that cast shadows. Fog, probes and GPU light motion require WebGPU.
+- **Slow frames?** Try `lighting.debug = 'lights'`. White means 64 or more
+  lights per pixel. Start by shortening their range.
 
-Three.js r186 or r187 and a browser with WebGPU: Chrome and Edge on desktop and
-Android, Safari 26, Firefox where WebGPU is enabled.
+## Development
 
-On r186, call `lighting.dispose()` before `renderer.dispose()`. On r187,
-the renderer disposes the lighting automatically.
-
-On the WebGL 2 backend (`forceWebGL`, or no WebGPU) noctil still culls and
-shades the lights, on the CPU. Shadows, fog, probes and GPU-moved light
-fields are off there, and lights that cast a shadow stay with Three.js.
-
-## Status
-
-Preview: usable, the API is not frozen yet. Measured on an iPhone 13
-(Safari 27), not yet on Android.
-
-## Develop
-
-Needs Node 24 or later, pnpm, Rust through rustup and the `wasm-bindgen`
-CLI at the version in `Cargo.lock` (the build names it when it differs).
+Use Node 24+, pnpm, rustup and the `wasm-bindgen` CLI version in `Cargo.lock`.
 
 ```sh
 pnpm install
-pnpm build:wasm   # the Rust core, into packages/three/wasm
-pnpm dev          # the playground, lights demo on the main page
-pnpm test         # unit tests, `pnpm test:gpu` renders in Chrome
+pnpm build:wasm
+pnpm dev
+pnpm test
+pnpm test:gpu  # Chrome
 ```
 
-The city scene downloads its assets with `pnpm --filter @noctil/playground assets`.
-The Bistro is built from NVIDIA's FBX with `playground/scripts/convert-bistro.py`
-and `compress-bistro.sh`, and needs three's Draco and Basis decoders under
+For the city, run `pnpm --filter @noctil/playground assets`.
+For Bistro, convert NVIDIA's FBX with `playground/scripts/convert-bistro.py`
+and `compress-bistro.sh`. Put the Draco and Basis decoders in
 `playground/public/assets`.
 
-[Benchmarks](docs/benchmark.md) explains the lighting benchmark and the
-mobile stability checks.
-
-## License
-
-MIT or Apache-2.0, at your option.
+MIT or Apache-2.0.
