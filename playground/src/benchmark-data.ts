@@ -14,7 +14,7 @@ export interface Trial {
 export function trials(): Trial[] {
   const cases: Trial[] = [];
   for (const [lights, range] of [[0, 7], [8, 7], [32, 7], [160, 7], [160, 3]] as const) {
-    // Limit standard lighting to avoid excessive shader compilation on phones.
+    // Cap Three.js at 32 to limit shader compilation on phones.
     if (lights <= 32) cases.push({ mode: 'Three.js', backend: 'WebGL2', lights, range });
     for (const backend of ['WebGL2', 'WebGPU'] as const) cases.push({ mode: 'Noctil', backend, lights, range });
   }
@@ -34,8 +34,7 @@ export function msaaTrials(): Trial[] {
   return cases;
 }
 
-// Match both lighting engines on WebGPU up to the standard shader limit.
-// At 160 lights, change only the range to vary overlap within Noctil.
+// Compare engines through 32 lights, then vary coverage at 160.
 export function webgpuTrials(): Trial[] {
   const cases: Trial[] = [];
   for (const [lights, range] of [[0, 7], [8, 7], [32, 7], [160, 7], [160, 3]] as const) {

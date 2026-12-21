@@ -17,13 +17,11 @@ const msaa = control || (!compare && params.has('msaa'));
 if (msaa) {
   document.querySelector('#benchmark-title')!.textContent = control ? 'WebGPU MSAA benchmark' : 'Noctil MSAA benchmark';
   document.querySelector('thead tr')!.innerHTML = `<th>${control ? 'Engine' : 'Backend'}</th><th>Lights</th><th>Range</th><th>MSAA</th><th>FPS</th><th>p95 ms</th><th>Batch ms</th>`;
-  status.textContent = 'Keep this tab visible during all 16 tests.';
 }
 if (compare) {
   document.querySelector('#benchmark-title')!.textContent = 'Cutoff benchmark';
-  document.querySelector('#description')!.textContent = '160 lights · Range 7 · 780 × 1398 · No shadows';
+  document.querySelector('#description')!.textContent = '160 lights · Range 7 · 780 × 1398 · No shadows · RGB Δ vs. cutoff 0 on the same backend';
   document.querySelector('thead tr')!.innerHTML = '<th>Backend</th><th>Cutoff</th><th>Fade</th><th>RGB Δ %</th><th>FPS</th><th>p95 ms</th><th>Batch ms</th>';
-  status.textContent = 'Keep this tab visible during all 14 tests.';
 }
 
 function workload(renderer: T.WebGPURenderer, trial: Trial) {
@@ -97,8 +95,7 @@ async function measure(trial: Trial, signal: AbortSignal, references: Map<Backen
           if (last) times.push(now - last);
           last = now;
           if (times.length === warmup + intervals) {
-            // Read the same animation step before the canvas is presented.
-            // Neither the animation intervals nor timed batches include readback.
+            // Read the same frame before presentation, outside timing.
             if (compare) {
               const copy = document.createElement('canvas');
               copy.width = width;

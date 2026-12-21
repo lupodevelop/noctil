@@ -25,7 +25,7 @@ function scene(count: number) {
   });
 }
 
-it('reports the per-frame CPU cost of depth binning', async () => {
+it('times depth binning per frame', async () => {
   const bench = new Bench({ time: 500 });
   for (const count of [1024, 4096, 16384, 65536]) {
     const lights = scene(count);

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { webgpuTrials, msaaTrials, cutoffTrials, imageError, trials, settings, summarize } from './src/benchmark-data.ts';
 
-test('matches the light workloads across backends and caps standard lighting', () => {
+test('matches workloads and caps Three.js lights', () => {
   const plan = trials();
   assert.equal(plan.length, 13);
   assert.equal(new Set(plan.map(row => JSON.stringify(row))).size, plan.length);
@@ -44,7 +44,7 @@ test('RGB error counts lost and added light, excluding alpha', () => {
   assert.throws(() => imageError(ref, new Uint8ClampedArray(8)));
 });
 
-test('MSAA pairs change only antialiasing and leave the lighting benchmark alone', () => {
+test('MSAA pairs change only antialiasing', () => {
   const cases = msaaTrials();
   assert.equal(cases.length, 16);
   assert.ok(trials().every(t => t.antialias === undefined));
@@ -55,7 +55,7 @@ test('MSAA pairs change only antialiasing and leave the lighting benchmark alone
   }
 });
 
-test('WebGPU controls match engines through 32 lights and pair MSAA at both Noctil ranges', () => {
+test('WebGPU pairs engines through 32 lights and MSAA at both ranges', () => {
   const cases = webgpuTrials();
   assert.equal(cases.length, 16);
   for (const mode of ['Three.js', 'Noctil']) {
