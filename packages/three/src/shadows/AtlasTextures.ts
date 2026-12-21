@@ -1,10 +1,15 @@
 import { Box2, HalfFloatType, NodeMaterial, QuadMesh, RedFormat, RenderTarget, Vector2, type Renderer } from 'three/webgpu';
-import { texture, uniform, uv, vec4 } from 'three/tsl';
+import { texture, uniform, uv, vec2, vec4 } from 'three/tsl';
 import type { TslNode } from '../lighting/tsl.js';
 import type { Slot } from './ShadowSlots.js';
 
 const _source = new Box2(new Vector2(), new Vector2());
 const _target = new Vector2();
+
+interface Temporary {
+  target: RenderTarget;
+  lastUsed: number;
+}
 
 /** Side of one face of a slot, a third of it: the six faces sit in three columns and two rows. */
 export const faceSide = (slot: Slot): number => Math.floor(slot.size / 3);
@@ -20,20 +25,20 @@ export const faceSide = (slot: Slot): number => Math.floor(slot.size / 3);
 export class AtlasTextures {
   readonly atlas: RenderTarget;
   private readonly backups = new Map<number, RenderTarget>();
-  private readonly scratch = new Map<number, RenderTarget>();
+  private frame = 0;
+  private readonly scratch = new Map<number, Temporary>();
   /** Copies of old slots while they are resampled, by size. */
-  private readonly stashes = new Map<number, RenderTarget[]>();
+  private readonly stashes = new Map<number, Temporary[]>();
   private cleared = false;
   // Draws one face of a stashed slot, scaled to the target.
   private readonly stashed: TslNode = texture(null as never);
   private readonly faceAt = uniform(new Vector2());
-  private readonly faceSpan = uniform(0);
   private readonly quad: QuadMesh;
   private readonly material = new NodeMaterial();
 
   constructor(size: number) {
     this.atlas = this.target(size, false);
-    this.material.fragmentNode = vec4(this.stashed.sample(uv().mul(this.faceSpan).add(this.faceAt)).r, 0, 0, 1);
+    this.material.fragmentNode = vec4(this.stashed.sample(uv().add(this.faceAt).div(vec2(3, 2))).r, 0, 0, 1);
     this.quad = new QuadMesh(this.material);
   }
 
@@ -63,12 +68,34 @@ export class AtlasTextures {
 
   /** The target to render a face `side` texels wide in. */
   scratchFor(side: number): RenderTarget {
-    let target = this.scratch.get(side);
-    if (!target) {
-      target = this.target(side, true);
-      this.scratch.set(side, target);
+    let entry = this.scratch.get(side);
+    if (!entry) {
+      entry = { target: this.target(side, true), lastUsed: this.frame };
+      this.scratch.set(side, entry);
     }
-    return target;
+    entry.lastUsed = this.frame;
+    return entry.target;
+  }
+
+  /** Trim idle targets periodically, including frames served entirely from cache. */
+  endFrame(): void {
+    this.frame++;
+    if (this.frame % 60 !== 0) return;
+    const cutoff = this.frame - 120;
+    for (const [side, entry] of this.scratch) {
+      if (entry.lastUsed >= cutoff) continue;
+      entry.target.dispose();
+      this.scratch.delete(side);
+    }
+    for (const [size, pool] of this.stashes) {
+      // Each resize takes a prefix of the pool, so the oldest entries are last.
+      while (pool.length && pool[pool.length - 1]!.lastUsed < cutoff) {
+        const { target } = pool.pop()!;
+        if (this.stashed.value === target.texture) this.stashed.value = null;
+        target.dispose();
+      }
+      if (!pool.length) this.stashes.delete(size);
+    }
   }
 
   /** Copies a rendered face to its place in the atlas and, when it holds still casters only, in the cache. */
@@ -99,20 +126,26 @@ export class AtlasTextures {
       used.set(from.size, n + 1);
       const pool = this.stashes.get(from.size) ?? [];
       this.stashes.set(from.size, pool);
-      pool[n] ??= this.target(from.size, false);
+      // Six faces occupy three columns and two rows. Skip the unused slot padding.
+      if (!pool[n]) {
+        const side = faceSide(from);
+        const target = this.target(3 * side, false, 2 * side);
+        renderer.initRenderTarget(target);
+        pool[n] = { target, lastUsed: this.frame };
+      }
+      const entry = pool[n]!;
+      entry.lastUsed = this.frame;
+      const { target } = entry;
       _source.min.set(from.x, from.y);
-      _source.max.set(from.x + from.size, from.y + from.size);
-      renderer.copyTextureToTexture(source, pool[n]!.texture, _source, _target.set(0, 0));
-      return pool[n]!;
+      _source.max.set(from.x + target.width, from.y + target.height);
+      renderer.copyTextureToTexture(source, target.texture, _source, _target.set(0, 0));
+      return target;
     });
-    pairs.forEach(({ from, to }, k) => {
-      const stash = stashes[k]!;
-      const side = faceSide(from);
-      this.stashed.value = stash.texture;
-      this.faceSpan.value = side / from.size;
+    pairs.forEach(({ to }, k) => {
+      this.stashed.value = stashes[k]!.texture;
       const scratch = this.scratchFor(faceSide(to));
       for (let face = 0; face < 6; face++) {
-        this.faceAt.value.set(((face % 3) * side) / from.size, (Math.floor(face / 3) * side) / from.size);
+        this.faceAt.value.set(face % 3, Math.floor(face / 3));
         renderer.setRenderTarget(scratch);
         this.quad.render(renderer);
         this.store(renderer, scratch, to, face, true);
@@ -152,7 +185,9 @@ export class AtlasTextures {
     let texels = this.atlas.width ** 2;
     for (const backup of this.backups.values()) texels += backup.width ** 2;
     for (const side of this.scratch.keys()) texels += side ** 2;
-    for (const [size, pool] of this.stashes) texels += size ** 2 * pool.length;
+    for (const pool of this.stashes.values()) {
+      for (const { target } of pool) texels += target.width * target.height;
+    }
     return texels * 2;
   }
 
@@ -160,13 +195,13 @@ export class AtlasTextures {
     this.atlas.dispose();
     for (const backup of this.backups.values()) backup.dispose();
     this.backups.clear();
-    for (const target of this.scratch.values()) target.dispose();
-    for (const pool of this.stashes.values()) for (const target of pool) target.dispose();
+    for (const { target } of this.scratch.values()) target.dispose();
+    for (const pool of this.stashes.values()) for (const { target } of pool) target.dispose();
     this.material.dispose();
   }
 
-  private target(size: number, depthBuffer: boolean): RenderTarget {
-    return new RenderTarget(size, size, { type: HalfFloatType, format: RedFormat, depthBuffer });
+  private target(width: number, depthBuffer: boolean, height = width): RenderTarget {
+    return new RenderTarget(width, height, { type: HalfFloatType, format: RedFormat, depthBuffer });
   }
 }
 

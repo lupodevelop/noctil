@@ -24,6 +24,42 @@ async function resampled(value: (x: number, y: number) => number, from: { x: num
 }
 
 describe('atlas resampling', () => {
+  it('trims idle resize copies, keeps active targets and can resize again', async () => {
+    const renderer = await makeRenderer();
+    const textures = new AtlasTextures(SIZE);
+    renderer.setClearColor(0xffffff, 1);
+    textures.prepare(renderer);
+    renderer.setRenderTarget(null);
+    const initial = renderer.info.memory.textures;
+    const pairs = [0, 1].map((id) => {
+      const from = { id, x: id * 128, y: 0, size: 128, fresh: false };
+      return { from, to: { ...from, size: 64, fresh: true } };
+    });
+    const resize = (count: number) => {
+      textures.resample(renderer, pairs.slice(0, count));
+      renderer.setRenderTarget(null);
+    };
+    const idle = (frames: number) => {
+      for (let i = 0; i < frames; i++) textures.endFrame();
+    };
+    resize(2);
+    const peak = renderer.info.memory.textures;
+    idle(100);
+    resize(1);
+    expect(renderer.info.memory.textures).toBe(peak);
+    idle(80);
+    expect(renderer.info.memory.textures).toBe(peak - 1);
+    idle(120);
+    expect(renderer.info.memory.textures).toBe(initial);
+    expect(textures.r16fBytes).toBe(2 * SIZE ** 2);
+    resize(2);
+    expect(renderer.info.memory.textures).toBe(peak);
+    const pixels = await renderer.readRenderTargetPixelsAsync(textures.atlas, 0, 0, SIZE, SIZE);
+    expect(pixels[0]).toBeGreaterThan(0);
+    textures.dispose();
+    renderer.dispose();
+  });
+
   it('scales each face of the old slot into the same face of the new one', async () => {
     const from = { x: 0, y: 0, size: 128 };
     const to = { x: 128, y: 128, size: 64 };
@@ -99,7 +135,9 @@ describe('still face backups', () => {
     const to = { ...slot, size: 64, fresh: true };
     textures.resample(renderer, [{ from: slot, to }]);
     expect(await center(faceSide(to))).toBe(1);
-    expect(textures.r16fBytes).toBe(2 * (SIZE ** 2 + slot.size ** 2 + faceSide(slot) ** 2 + faceSide(to) ** 2));
+    const copiedFaces = 6 * faceSide(slot) ** 2;
+    const scratchFaces = faceSide(slot) ** 2 + faceSide(to) ** 2;
+    expect(textures.r16fBytes).toBe(2 * (SIZE ** 2 + copiedFaces + scratchFaces));
     textures.dispose();
     renderer.dispose();
   });

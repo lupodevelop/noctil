@@ -347,6 +347,7 @@ export class OmniShadows {
         this.request(camera, lights);
         this.invalidate(changed);
         this.render(renderer, scene);
+        this.textures.endFrame();
         if (this.fadeFrames > 1) {
           for (const s of this.asked) {
             if (!s.ready) s.fade = 0;

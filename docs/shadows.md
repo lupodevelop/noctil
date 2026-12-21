@@ -95,3 +95,7 @@ backups of covered faces, scratch targets and retained resize copies.
 Divide by `1024 ** 2` for MiB. This counts texture dimensions even before
 allocation and excludes depth buffers, padding and driver overhead.
 It works independently of `lighting.diagnostics`.
+
+Resize copies store the six faces in a three-by-two grid. Every 60 shadow
+updates, noctil releases scratch targets and resize copies that have been
+idle for at least 120 updates. Cached shadows remain in the atlas.
