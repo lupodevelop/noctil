@@ -1,6 +1,6 @@
 {
   "name": "@noctil/three",
-  "version": "0.1.0-alpha.3",
+  "version": "0.1.0-alpha.4",
   "description": "Lighting for Three.js on WebGPU",
   "keywords": [
     "three",
